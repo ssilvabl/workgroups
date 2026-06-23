@@ -1,0 +1,29 @@
+<?php include '../app/views/layouts/header.php'; ?>
+
+<h2>Crear Nuevo Evento</h2>
+
+<div style="max-width: 600px; margin: 0 auto;">
+    <div class="card">
+        <form method="POST">
+            <div class="form-group">
+                <label for="titulo">Título del evento</label>
+                <input type="text" id="titulo" name="titulo" required>
+            </div>
+            <div class="form-group">
+                <label for="descripcion">Descripción</label>
+                <textarea id="descripcion" name="descripcion"></textarea>
+            </div>
+            <div class="form-group">
+                <label for="fecha">Fecha</label>
+                <input type="date" id="fecha" name="fecha" required>
+            </div>
+            <div class="form-group">
+                <label for="ubicacion">Ubicación</label>
+                <input type="text" id="ubicacion" name="ubicacion" required>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Crear Evento</button>
+        </form>
+    </div>
+</div>
+
+<?php include '../app/views/layouts/footer.php'; ?>
