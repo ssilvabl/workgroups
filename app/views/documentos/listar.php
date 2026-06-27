@@ -2,6 +2,8 @@
 
 <h2>Gestión Documental</h2>
 
+<a href="<?php echo BASE_URL; ?>?page=documentos&action=crear" class="btn btn-primary" style="margin-bottom: 1.5rem;">+ Agregar Documento</a>
+
 <div class="card">
     <table>
         <thead>
@@ -13,24 +15,17 @@
             </tr>
         </thead>
         <tbody>
-            <tr>
-                <td>Manual de convivencia.pdf</td>
-                <td>Recursos Humanos</td>
-                <td>12/05/2026</td>
-                <td>
-                    <a href="#" style="color: #0055CC; text-decoration: none;">Descargar</a> | 
-                    <a href="#" style="color: #DC3545; text-decoration: none;">Eliminar</a>
-                </td>
-            </tr>
-            <tr>
-                <td>Políticas TI.pdf</td>
-                <td>Tecnología</td>
-                <td>18/05/2026</td>
-                <td>
-                    <a href="#" style="color: #0055CC; text-decoration: none;">Descargar</a> | 
-                    <a href="#" style="color: #DC3545; text-decoration: none;">Eliminar</a>
-                </td>
-            </tr>
+            <?php foreach ($documentos as $documento): ?>
+                <tr>
+                    <td><?php echo htmlspecialchars($documento['nombre']); ?></td>
+                    <td><?php echo htmlspecialchars($documento['area']); ?></td>
+                    <td><?php echo htmlspecialchars($documento['fecha']); ?></td>
+                    <td>
+                        <a href="<?php echo BASE_URL; ?>?page=documentos&action=editar&id=<?php echo (int)$documento['id']; ?>">Editar</a> |
+                        <a href="<?php echo BASE_URL; ?>?page=documentos&action=eliminar&id=<?php echo (int)$documento['id']; ?>" onclick="return confirm('¿Eliminar este documento?');">Eliminar</a>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
         </tbody>
     </table>
 </div>

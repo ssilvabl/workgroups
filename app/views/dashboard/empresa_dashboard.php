@@ -4,12 +4,13 @@
     <div class="sidebar">
         <h3 style="padding: 1rem 1.5rem; color: white;">Empresa</h3>
         <div class="sidebar-item active"><a href="<?php echo BASE_URL; ?>?page=dashboard">Inicio</a></div>
-        <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=departamentos">Departamentos</a></div>
         <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=empleados">Empleados</a></div>
-        <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=publicaciones">Publicaciones</a></div>
         <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=eventos">Eventos</a></div>
+        <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=documentos">Documentos</a></div>
+        <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=departamentos">Departamentos</a></div>
+        <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=publicaciones">Publicaciones</a></div>
         <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=analiticas">Analíticas</a></div>
-        <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=config">Configuración</a></div>
+        <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=configuracion">Configuración</a></div>
     </div>
     
     <div class="main-content">

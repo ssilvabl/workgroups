@@ -1,5 +1,7 @@
 <?php
 
+// Modelo de eventos.
+// Consulta eventos y guarda nuevos registros.
 class Evento {
     private $conn;
     private $table = 'eventos';

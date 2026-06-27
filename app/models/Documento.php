@@ -1,5 +1,7 @@
 <?php
 
+// Modelo de documentos.
+// Trabaja con la tabla de documentos y guarda metadatos.
 class Documento {
     private $conn;
     private $table = 'documentos';

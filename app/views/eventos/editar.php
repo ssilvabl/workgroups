@@ -1,0 +1,29 @@
+<?php include '../app/views/layouts/header.php'; ?>
+
+<h2>Editar Evento</h2>
+<div class="card form-card" style="max-width: 600px; margin: 0 auto;">
+    <?php if (!empty($error)): ?>
+        <div class="alert alert-danger"><?php echo htmlspecialchars($error); ?></div>
+    <?php endif; ?>
+    <form method="POST">
+        <div class="form-group">
+            <label>Título</label>
+            <input type="text" name="titulo" value="<?php echo htmlspecialchars($evento['titulo'] ?? ''); ?>" required>
+        </div>
+        <div class="form-group">
+            <label>Descripción</label>
+            <textarea name="descripcion"><?php echo htmlspecialchars($evento['descripcion'] ?? ''); ?></textarea>
+        </div>
+        <div class="form-group">
+            <label>Fecha</label>
+            <input type="date" name="fecha" value="<?php echo htmlspecialchars($evento['fecha'] ?? ''); ?>" required>
+        </div>
+        <div class="form-group">
+            <label>Ubicación</label>
+            <input type="text" name="ubicacion" value="<?php echo htmlspecialchars($evento['ubicacion'] ?? ''); ?>" required>
+        </div>
+        <button class="btn btn-primary" type="submit">Guardar cambios</button>
+    </form>
+</div>
+
+<?php include '../app/views/layouts/footer.php'; ?>

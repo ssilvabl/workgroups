@@ -1,5 +1,7 @@
 <?php
 
+// Modelo de usuario con consultas simples.
+// Nota: este modelo usa SQL sin preparación, así que hay que usarlo con cuidado.
 class Usuario {
     private $conn;
     private $table = 'usuarios';

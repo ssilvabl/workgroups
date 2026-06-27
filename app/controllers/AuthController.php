@@ -1,61 +1,82 @@
 <?php
 
+// Controlador de autenticación: login, registro y cierre de sesión.
 class AuthController {
-    
-    private $conn;
-    
-    public function __construct() {
-        global $conn;
-        $this->conn = $conn;
-    }
-    
     public function login() {
-        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            $email = $_POST['email'];
-            $password = $_POST['password'];
-            
-            // Verificar credenciales
-            $sql = "SELECT * FROM usuarios WHERE correo = '$email'";
-            $result = $this->conn->query($sql);
-            
-            if ($result->num_rows > 0) {
-                $user = $result->fetch_assoc();
-                if (password_verify($password, $user['contraseña'])) {
-                    $_SESSION['usuario_id'] = $user['id'];
-                    $_SESSION['usuario_nombre'] = $user['nombre_completo'];
-                    $_SESSION['usuario_rol'] = $user['rol'];
-                    header('Location: ' . BASE_URL . '?page=dashboard');
-                    exit;
-                }
+        // Procesa el formulario de login.
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $email = trim($_POST['email'] ?? '');
+            $password = trim($_POST['password'] ?? '');
+
+            $conn = get_db_connection();
+            $stmt = $conn->prepare('SELECT id, nombre_empresa, nombre_completo, correo, password, rol, plan, estado FROM usuarios WHERE correo = ? LIMIT 1');
+            $stmt->bind_param('s', $email);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            $user = $result->fetch_assoc();
+
+            // Si el usuario existe y la contraseña es correcta, inicia sesión.
+            if ($user && password_verify($password, $user['password'])) {
+                $_SESSION['usuario_id'] = (int) $user['id'];
+                $_SESSION['usuario_nombre'] = $user['nombre_completo'];
+                $_SESSION['usuario_rol'] = $user['rol'];
+                header('Location: ' . BASE_URL . '?page=dashboard');
+                exit;
             }
-            $error = "Credenciales inválidas";
+
+            $error = 'Credenciales inválidas';
         }
+
         require_once '../app/views/auth/login.php';
     }
-    
+
     public function register() {
-        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            $nombre_empresa = $_POST['nombre_empresa'];
-            $nombre_completo = $_POST['nombre_completo'];
-            $email = $_POST['email'];
-            $contraseña = password_hash($_POST['contraseña'], PASSWORD_BCRYPT);
-            $plan = $_POST['plan'];
-            
-            $sql = "INSERT INTO usuarios (nombre_empresa, nombre_completo, correo, contraseña, rol, plan, fecha_registro) 
-                    VALUES ('$nombre_empresa', '$nombre_completo', '$email', '$contraseña', 'administrador', '$plan', NOW())";
-            
-            if ($this->conn->query($sql) === TRUE) {
-                $_SESSION['mensaje'] = "Cuenta creada exitosamente. Por favor inicia sesión.";
-                header('Location: ' . BASE_URL . '?page=login');
-                exit;
+        // Procesa el formulario de registro.
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $nombre_empresa = trim($_POST['nombre_empresa'] ?? '');
+            $nombre_completo = trim($_POST['nombre_completo'] ?? '');
+            $email = trim($_POST['email'] ?? '');
+            $password = trim($_POST['password'] ?? '');
+            $plan = trim($_POST['plan'] ?? 'inicio');
+
+            if ($nombre_empresa !== '' && $nombre_completo !== '' && $email !== '' && $password !== '') {
+                // Revisa si el correo ya está registrado.
+                $conn = get_db_connection();
+
+                $checkStmt = $conn->prepare('SELECT id FROM usuarios WHERE correo = ? LIMIT 1');
+                $checkStmt->bind_param('s', $email);
+                $checkStmt->execute();
+                $checkResult = $checkStmt->get_result();
+
+                if ($checkResult->num_rows > 0) {
+                    $error = 'Ya existe una cuenta con ese correo.';
+                } else {
+                    $hash = password_hash($password, PASSWORD_DEFAULT);
+                    $stmt = $conn->prepare('INSERT INTO usuarios (nombre_empresa, nombre_completo, correo, password, rol, plan, estado) VALUES (?, ?, ?, ?, ?, ?, ?)');
+                    $rol = 'empresa';
+                    $estado = 'activo';
+                    $stmt->bind_param('sssssss', $nombre_empresa, $nombre_completo, $email, $hash, $rol, $plan, $estado);
+
+                    try {
+                        // Guarda el usuario en la base de datos.
+                        $stmt->execute();
+                        $_SESSION['mensaje'] = 'Cuenta creada correctamente. Ya puedes iniciar sesión.';
+                        header('Location: ' . BASE_URL . '?page=login');
+                        exit;
+                    } catch (mysqli_sql_exception $e) {
+                        $error = 'No se pudo crear la cuenta. Intenta con otro correo.';
+                    }
+                }
             } else {
-                $error = "Error al crear la cuenta: " . $this->conn->error;
+                $error = 'Completa todos los campos';
             }
         }
+
         require_once '../app/views/auth/register.php';
     }
-    
+
     public function logout() {
+        // Cierra la sesión del usuario.
         session_destroy();
         header('Location: ' . BASE_URL . '?page=inicio');
         exit;

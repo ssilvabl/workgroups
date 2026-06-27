@@ -7,7 +7,7 @@
         <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=usuarios">Gestión de Usuarios</a></div>
         <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=roles">Roles y Permisos</a></div>
         <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=reportes">Reportes</a></div>
-        <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=config_global">Configuración Global</a></div>
+        <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=configuracion">Configuración</a></div>
         <div class="sidebar-item"><a href="<?php echo BASE_URL; ?>?page=seguridad">Seguridad</a></div>
     </div>
     

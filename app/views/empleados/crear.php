@@ -3,7 +3,10 @@
 <h2>Agregar Nuevo Empleado</h2>
 
 <div style="max-width: 600px; margin: 0 auto;">
-    <div class="card">
+    <div class="card form-card">
+        <?php if (!empty($error)): ?>
+            <div class="alert alert-danger"><?php echo htmlspecialchars($error); ?></div>
+        <?php endif; ?>
         <form method="POST">
             <div class="form-group">
                 <label for="nombre">Nombre</label>

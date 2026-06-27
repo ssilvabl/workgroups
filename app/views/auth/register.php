@@ -25,7 +25,7 @@
             </div>
             <div class="form-group">
                 <label for="password">Contraseña</label>
-                <input type="password" id="password" name="contraseña" required>
+                <input type="password" id="password" name="password" required>
             </div>
             <div class="form-group">
                 <label for="plan">Seleccionar plan</label>

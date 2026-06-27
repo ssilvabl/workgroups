@@ -1,38 +1,84 @@
 <?php
 
+// Controlador de empleados: lista, crear, editar y borrar.
 class EmpleadoController {
-    
-    private $conn;
-    
-    public function __construct() {
-        global $conn;
-        $this->conn = $conn;
-    }
-    
     public function listar() {
-        $sql = "SELECT * FROM empleados WHERE empresa_id = (SELECT empresa_id FROM usuarios WHERE id = {$_SESSION['usuario_id']})";
-        $result = $this->conn->query($sql);
-        $empleados = [];
-        
-        if ($result->num_rows > 0) {
-            while ($row = $result->fetch_assoc()) {
-                $empleados[] = $row;
-            }
-        }
-        
+        $conn = get_db_connection();
+        $result = $conn->query('SELECT * FROM empleados ORDER BY id DESC');
+        $empleados = $result->fetch_all(MYSQLI_ASSOC);
         require_once '../app/views/empleados/listar.php';
     }
-    
+
     public function crear() {
-        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            $nombre = $_POST['nombre'];
-            $departamento = $_POST['departamento'];
-            $rol = $_POST['rol'];
-            
-            $sql = "INSERT INTO empleados (nombre, departamento, rol, estado) VALUES ('$nombre', '$departamento', '$rol', 'Activo')";
-            $this->conn->query($sql);
+        // Controla el formulario de nuevo empleado.
+        $error = '';
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $nombre = trim($_POST['nombre'] ?? '');
+            $departamento = trim($_POST['departamento'] ?? '');
+            $rol = trim($_POST['rol'] ?? '');
+
+            if ($nombre !== '' && $departamento !== '' && $rol !== '') {
+                $conn = get_db_connection();
+                $stmt = $conn->prepare('INSERT INTO empleados (nombre, departamento, rol, estado) VALUES (?, ?, ?, ?)');
+                $estado = 'Activo';
+                $stmt->bind_param('ssss', $nombre, $departamento, $rol, $estado);
+                $stmt->execute();
+
+                $_SESSION['mensaje'] = 'Empleado agregado correctamente.';
+                header('Location: ' . BASE_URL . '?page=empleados');
+                exit;
+            }
+
+            $error = 'Completa todos los campos obligatorios para crear el empleado.';
         }
+
         require_once '../app/views/empleados/crear.php';
+    }
+
+    public function editar() {
+        // Controla el formulario de edición de empleado.
+        $id = (int) ($_GET['id'] ?? 0);
+        $conn = get_db_connection();
+        $error = '';
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $nombre = trim($_POST['nombre'] ?? '');
+            $departamento = trim($_POST['departamento'] ?? '');
+            $rol = trim($_POST['rol'] ?? '');
+            $estado = trim($_POST['estado'] ?? 'Activo');
+
+            if ($nombre !== '' && $departamento !== '' && $rol !== '') {
+                $stmt = $conn->prepare('UPDATE empleados SET nombre = ?, departamento = ?, rol = ?, estado = ? WHERE id = ?');
+                $stmt->bind_param('ssssi', $nombre, $departamento, $rol, $estado, $id);
+                $stmt->execute();
+
+                $_SESSION['mensaje'] = 'Empleado actualizado correctamente.';
+                header('Location: ' . BASE_URL . '?page=empleados');
+                exit;
+            }
+
+            $error = 'Revisa los campos antes de guardar los cambios.';
+        }
+
+        // Carga los datos actuales del empleado.
+        $stmt = $conn->prepare('SELECT * FROM empleados WHERE id = ?');
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $empleado = $stmt->get_result()->fetch_assoc();
+        require_once '../app/views/empleados/editar.php';
+    }
+
+    public function eliminar() {
+        // Elimina un empleado por id.
+        $id = (int) ($_GET['id'] ?? 0);
+        if ($id > 0) {
+            $conn = get_db_connection();
+            $stmt = $conn->prepare('DELETE FROM empleados WHERE id = ?');
+            $stmt->bind_param('i', $id);
+            $stmt->execute();
+        }
+        header('Location: ' . BASE_URL . '?page=empleados');
+        exit;
     }
 }
 

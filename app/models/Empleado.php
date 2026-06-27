@@ -1,5 +1,7 @@
 <?php
 
+// Modelo de empleados.
+// Hace consultas básicas sobre la tabla empleados.
 class Empleado {
     private $conn;
     private $table = 'empleados';
