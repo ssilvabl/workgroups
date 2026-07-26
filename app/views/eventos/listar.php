@@ -1,4 +1,4 @@
-<?php include '../app/views/layouts/header.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/header.php'; ?>
 
 <h2>Eventos Empresariales</h2>
 
@@ -11,10 +11,11 @@
 <div class="grid">
     <?php foreach ($eventos as $evento): ?>
         <div class="card">
-            <div class="card-title"><?php echo htmlspecialchars($evento['titulo']); ?></div>
+            <div class="card-title"><?php echo htmlspecialchars($evento['nombre']); ?></div>
             <p><strong>Fecha:</strong> <?php echo htmlspecialchars($evento['fecha']); ?></p>
             <p><strong>Ubicación:</strong> <?php echo htmlspecialchars($evento['ubicacion']); ?></p>
             <p><?php echo htmlspecialchars($evento['descripcion']); ?></p>
+            <p><strong>Creado por:</strong> <?php echo htmlspecialchars($evento['creado_por_nombre'] ?: 'Desconocido'); ?></p>
             <p style="margin-top: 1rem;">
                 <a href="<?php echo BASE_URL; ?>?page=eventos&action=editar&id=<?php echo (int)$evento['id']; ?>">Editar</a> |
                 <a href="<?php echo BASE_URL; ?>?page=eventos&action=eliminar&id=<?php echo (int)$evento['id']; ?>" onclick="return confirm('¿Eliminar este evento?');">Eliminar</a>
@@ -23,4 +24,4 @@
     <?php endforeach; ?>
 </div>
 
-<?php include '../app/views/layouts/footer.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/footer.php'; ?>

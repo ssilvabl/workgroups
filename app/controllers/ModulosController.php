@@ -23,7 +23,7 @@ class ModulosController {
         $conn = get_db_connection();
         $result = $conn->query('SELECT * FROM departamentos ORDER BY id DESC');
         $departamentos = $result->fetch_all(MYSQLI_ASSOC);
-        require_once '../app/views/modulos/departamentos.php';
+        require_once __DIR__ . '/../views/modulos/departamentos.php';
     }
 
     private function crearDepartamento() {
@@ -42,7 +42,7 @@ class ModulosController {
                 exit;
             }
         }
-        require_once '../app/views/modulos/departamentos_form.php';
+        require_once __DIR__ . '/../views/modulos/departamentos_form.php';
     }
 
     private function editarDepartamento() {
@@ -65,7 +65,7 @@ class ModulosController {
         $stmt->bind_param('i', $id);
         $stmt->execute();
         $departamento = $stmt->get_result()->fetch_assoc();
-        require_once '../app/views/modulos/departamentos_form.php';
+        require_once __DIR__ . '/../views/modulos/departamentos_form.php';
     }
 
     private function eliminarDepartamento() {
@@ -82,12 +82,11 @@ class ModulosController {
     }
 
     public function publicaciones() {
-        // Lista publicaciones o va a crear/editar/eliminar.
+        // Redirige a Inicio donde funciona todo
         $action = $_GET['action'] ?? 'listar';
-        if ($action === 'crear') {
-            $this->crearPublicacion();
-            return;
-        }
+        $conn = get_db_connection();
+
+        // Handle editar/eliminar via AJAX
         if ($action === 'editar') {
             $this->editarPublicacion();
             return;
@@ -97,10 +96,28 @@ class ModulosController {
             return;
         }
 
-        $conn = get_db_connection();
-        $result = $conn->query('SELECT * FROM publicaciones ORDER BY id DESC');
-        $publicaciones = $result->fetch_all(MYSQLI_ASSOC);
-        require_once '../app/views/modulos/publicaciones.php';
+        // Handle create inline (POST)
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'listar') {
+            $titulo = trim($_POST['titulo'] ?? '');
+            $contenido = trim($_POST['contenido'] ?? '');
+            $categoria = trim($_POST['categoria'] ?? 'General');
+            if ($titulo !== '' && $contenido !== '') {
+                $stmt = $conn->prepare('INSERT INTO publicaciones (titulo, contenido, categoria, empresa_id, creado_por_id, creado_por_nombre) VALUES (?, ?, ?, ?, ?, ?)');
+                $empresa_id = $_SESSION['empresa_id'] ?? 1;
+                $creador_id = $_SESSION['usuario_id'] ?? null;
+                $creador_nombre = $_SESSION['usuario_nombre'] ?? 'Usuario';
+                $stmt->bind_param('sssiis', $titulo, $contenido, $categoria, $empresa_id, $creador_id, $creador_nombre);
+                $stmt->execute();
+                $stmt->close();
+                require_once __DIR__ . '/../helpers.php';
+                log_activity($_SESSION['usuario_id'] ?? null, $_SESSION['usuario_nombre'] ?? '', 'Creó publicación', $titulo);
+            }
+            return;
+        }
+
+        // Redirige a Inicio
+        header('Location: ' . BASE_URL . '?page=inicio');
+        exit;
     }
 
     private function crearPublicacion() {
@@ -111,50 +128,100 @@ class ModulosController {
             $categoria = trim($_POST['categoria'] ?? 'General');
             if ($titulo !== '' && $contenido !== '') {
                 $conn = get_db_connection();
-                $stmt = $conn->prepare('INSERT INTO publicaciones (titulo, contenido, categoria, empresa_id) VALUES (?, ?, ?, 1)');
-                $stmt->bind_param('sss', $titulo, $contenido, $categoria);
+                $stmt = $conn->prepare('INSERT INTO publicaciones (titulo, contenido, categoria, empresa_id, creado_por_id, creado_por_nombre) VALUES (?, ?, ?, ?, ?, ?)');
+                $empresa_id = $_SESSION['empresa_id'] ?? 1;
+                $creador_id = $_SESSION['usuario_id'] ?? null;
+                $creador_nombre = $_SESSION['usuario_nombre'] ?? 'Usuario';
+                $stmt->bind_param('sssiis', $titulo, $contenido, $categoria, $empresa_id, $creador_id, $creador_nombre);
                 $stmt->execute();
                 $_SESSION['mensaje'] = 'Publicación creada correctamente.';
+                require_once __DIR__ . '/../helpers.php';
+                log_activity($_SESSION['usuario_id'] ?? null, $_SESSION['usuario_nombre'] ?? '', 'Creó publicación', $titulo);
                 header('Location: ' . BASE_URL . '?page=publicaciones');
                 exit;
             }
         }
-        require_once '../app/views/modulos/publicaciones_form.php';
+        require_once __DIR__ . '/../views/modulos/publicaciones_form.php';
     }
 
     private function editarPublicacion() {
-        // Carga una publicación para editarla.
+        // Carga una publicación para editarla (modal o AJAX).
         $id = (int) ($_GET['id'] ?? 0);
         $conn = get_db_connection();
+        $stmt = $conn->prepare('SELECT creado_por_id FROM publicaciones WHERE id = ? LIMIT 1');
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $owner = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        $currentUserId = $_SESSION['usuario_id'] ?? null;
+        $currentRole = $_SESSION['usuario_rol'] ?? '';
+        if (!$owner || ($owner['creado_por_id'] != $currentUserId && $currentRole !== 'administrador')) {
+            if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'error' => 'No tienes permiso']);
+            } else {
+                $_SESSION['mensaje'] = 'No tienes permiso para editar esta publicación.';
+                header('Location: ' . BASE_URL . '?page=inicio');
+            }
+            exit;
+        }
+
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $titulo = trim($_POST['titulo'] ?? '');
             $contenido = trim($_POST['contenido'] ?? '');
             $categoria = trim($_POST['categoria'] ?? 'General');
-            $stmt = $conn->prepare('UPDATE publicaciones SET titulo = ?, contenido = ?, categoria = ? WHERE id = ?');
-            $stmt->bind_param('sssi', $titulo, $contenido, $categoria, $id);
-            $stmt->execute();
-            $_SESSION['mensaje'] = 'Publicación actualizada correctamente.';
-            header('Location: ' . BASE_URL . '?page=publicaciones');
+            if ($titulo !== '' && $contenido !== '') {
+                $stmt = $conn->prepare('UPDATE publicaciones SET titulo = ?, contenido = ?, categoria = ? WHERE id = ?');
+                $stmt->bind_param('sssi', $titulo, $contenido, $categoria, $id);
+                $stmt->execute();
+                $stmt->close();
+                header('Content-Type: application/json');
+                echo json_encode(['success' => true, 'message' => 'Publicación actualizada']);
+                exit;
+            }
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'error' => 'Datos incompletos']);
             exit;
         }
 
+        // GET request: return JSON with publication data
         $stmt = $conn->prepare('SELECT * FROM publicaciones WHERE id = ?');
         $stmt->bind_param('i', $id);
         $stmt->execute();
         $publicacion = $stmt->get_result()->fetch_assoc();
-        require_once '../app/views/modulos/publicaciones_form.php';
+        $stmt->close();
+        if ($publicacion) {
+            header('Content-Type: application/json');
+            echo json_encode($publicacion);
+        } else {
+            header('Content-Type: application/json');
+            echo json_encode(['error' => 'No encontrada']);
+        }
+        exit;
     }
 
     private function eliminarPublicacion() {
-        // Borra una publicación si el id es válido.
+        // Borra una publicación si el id es válido (AJAX).
         $id = (int) ($_GET['id'] ?? 0);
-        if ($id > 0) {
-            $conn = get_db_connection();
+        $conn = get_db_connection();
+        $stmt = $conn->prepare('SELECT creado_por_id FROM publicaciones WHERE id = ? LIMIT 1');
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $owner = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        $currentUserId = $_SESSION['usuario_id'] ?? null;
+        $currentRole = $_SESSION['usuario_rol'] ?? '';
+        if ($owner && ($owner['creado_por_id'] == $currentUserId || $currentRole === 'administrador')) {
             $stmt = $conn->prepare('DELETE FROM publicaciones WHERE id = ?');
             $stmt->bind_param('i', $id);
             $stmt->execute();
+            $stmt->close();
+            header('Content-Type: application/json');
+            echo json_encode(['success' => true]);
+        } else {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'error' => 'No tienes permiso']);
         }
-        header('Location: ' . BASE_URL . '?page=publicaciones');
         exit;
     }
 
@@ -165,28 +232,196 @@ class ModulosController {
         $eventos = $conn->query('SELECT COUNT(*) as total FROM eventos')->fetch_assoc()['total'];
         $documentos = $conn->query('SELECT COUNT(*) as total FROM documentos')->fetch_assoc()['total'];
         $mensajes = $conn->query('SELECT COUNT(*) as total FROM mensajes')->fetch_assoc()['total'];
-        require_once '../app/views/modulos/analiticas.php';
+        require_once __DIR__ . '/../views/modulos/analiticas.php';
     }
 
     public function configuracion() {
-        // Muestra y guarda las opciones del usuario.
+        // Muestra y guarda las opciones del usuario (nombre, contraseña, tema).
+        $conn = get_db_connection();
+
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $nombre = trim($_POST['nombre_completo'] ?? '');
+            $email = trim($_POST['email'] ?? '');
+            $newPassword = trim($_POST['new_password'] ?? '');
             $tema = trim($_POST['tema'] ?? 'claro');
-            $notificaciones = isset($_POST['notificaciones']) ? 1 : 0;
-            $conn = get_db_connection();
-            $stmt = $conn->prepare('UPDATE usuarios SET tema = ?, notificaciones = ? WHERE id = ?');
-            $stmt->bind_param('sii', $tema, $notificaciones, $_SESSION['usuario_id']);
+
+            // Actualiza nombre y correo si fueron enviados.
+            if ($nombre !== '' || $email !== '') {
+                $fields = [];
+                $types = '';
+                $params = [];
+                if ($nombre !== '') { $fields[] = 'nombre_completo = ?'; $types .= 's'; $params[] = $nombre; }
+                if ($email !== '') { $fields[] = 'correo = ?'; $types .= 's'; $params[] = $email; }
+                if (!empty($fields)) {
+                    $sql = 'UPDATE usuarios SET ' . implode(', ', $fields) . ' WHERE id = ?';
+                    $types .= 'i';
+                    $params[] = $_SESSION['usuario_id'];
+                    $stmt = $conn->prepare($sql);
+                    $stmt->bind_param($types, ...$params);
+                    $stmt->execute();
+                }
+            }
+
+            // Cambio de contraseña si se proporcionó.
+            if ($newPassword !== '') {
+                $hash = password_hash($newPassword, PASSWORD_DEFAULT);
+                $stmt = $conn->prepare('UPDATE usuarios SET password = ? WHERE id = ?');
+                $stmt->bind_param('si', $hash, $_SESSION['usuario_id']);
+                $stmt->execute();
+            }
+
+            // Tema
+            $stmt = $conn->prepare('UPDATE usuarios SET tema = ? WHERE id = ?');
+            $stmt->bind_param('si', $tema, $_SESSION['usuario_id']);
             $stmt->execute();
+
+            // Actualiza tema en sesión si existe.
+            if (isset($_SESSION['usuario_id'])) {
+                $_SESSION['tema'] = $tema;
+            }
+
+            // Log de actividad
+            require_once __DIR__ . '/../helpers.php';
+            log_activity($_SESSION['usuario_id'], $_SESSION['usuario_nombre'] ?? '', 'Actualizó configuración', 'Tema/Perfil actualizado');
+
             $_SESSION['mensaje'] = 'Configuración guardada correctamente.';
-            header('Location: ' . BASE_URL . '?page=configuracion');
+            header('Location: ' . BASE_URL . '?page=dashboard&section=configuracion');
             exit;
         }
 
-        $conn = get_db_connection();
-        $stmt = $conn->prepare('SELECT tema, notificaciones FROM usuarios WHERE id = ? LIMIT 1');
+        $stmt = $conn->prepare('SELECT nombre_completo, correo, tema, notificaciones FROM usuarios WHERE id = ? LIMIT 1');
         $stmt->bind_param('i', $_SESSION['usuario_id']);
         $stmt->execute();
         $config = $stmt->get_result()->fetch_assoc();
-        require_once '../app/views/modulos/configuracion.php';
+        require_once __DIR__ . '/../views/modulos/configuracion.php';
+    }
+    public function usuarios() {
+        // Verificación de rol: solo administradores pueden gestionar usuarios.
+        if (!is_admin()) {
+            header('Location: ' . BASE_URL . '?page=dashboard'); exit;
+        }
+        $action = $_GET['action'] ?? 'listar';
+        $conn = get_db_connection();
+
+        if ($action === 'crear') {
+            if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+                $nombre = trim($_POST['nombre_completo'] ?? '');
+                $email = trim($_POST['correo'] ?? '');
+                $password = trim($_POST['password'] ?? '');
+                $rol = trim($_POST['rol'] ?? 'colaborador');
+                // Validación básica
+                if ($nombre !== '' && $email !== '' && $password !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    $hash = password_hash($password, PASSWORD_DEFAULT);
+                    $stmt = $conn->prepare('INSERT INTO usuarios (nombre_empresa, nombre_completo, correo, password, rol, plan, estado) VALUES (?, ?, ?, ?, ?, ?, ?)');
+                    $nombre_empresa = '';
+                    $plan = 'inicio';
+                    $estado = 'activo';
+                    $stmt->bind_param('sssssss', $nombre_empresa, $nombre, $email, $hash, $rol, $plan, $estado);
+                    $stmt->execute();
+                    $_SESSION['mensaje'] = 'Usuario creado.';
+                    // Log
+                    require_once __DIR__ . '/../helpers.php';
+                    $newId = $conn->insert_id;
+                    log_activity($_SESSION['usuario_id'], $_SESSION['usuario_nombre'] ?? '', 'Creó usuario', 'ID: ' . $newId . ' - ' . $email);
+                    header('Location: ' . BASE_URL . '?page=usuarios'); exit;
+                }
+            }
+            require_once __DIR__ . '/../views/modulos/usuarios_form.php';
+            return;
+        }
+
+        if ($action === 'editar') {
+            $id = (int)($_GET['id'] ?? 0);
+            if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+                $nombre = trim($_POST['nombre_completo'] ?? '');
+                $email = trim($_POST['correo'] ?? '');
+                $rol = trim($_POST['rol'] ?? 'colaborador');
+                $estado = trim($_POST['estado'] ?? 'activo');
+                // Validación
+                if ($nombre !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    $stmt = $conn->prepare('UPDATE usuarios SET nombre_completo = ?, correo = ?, rol = ?, estado = ? WHERE id = ?');
+                    $stmt->bind_param('ssssi', $nombre, $email, $rol, $estado, $id);
+                    $stmt->execute();
+                    $_SESSION['mensaje'] = 'Usuario actualizado.';
+                    require_once __DIR__ . '/../helpers.php';
+                    log_activity($_SESSION['usuario_id'], $_SESSION['usuario_nombre'] ?? '', 'Editó usuario', 'ID: ' . $id);
+                    header('Location: ' . BASE_URL . '?page=usuarios'); exit;
+                }
+            }
+            $stmt = $conn->prepare('SELECT * FROM usuarios WHERE id = ? LIMIT 1');
+            $stmt->bind_param('i', $id);
+            $stmt->execute();
+            $usuario = $stmt->get_result()->fetch_assoc();
+            require_once __DIR__ . '/../views/modulos/usuarios_form.php';
+            return;
+        }
+
+        if ($action === 'eliminar') {
+            $id = (int)($_GET['id'] ?? 0);
+            if ($id > 0) {
+                $stmt = $conn->prepare('DELETE FROM usuarios WHERE id = ?');
+                $stmt->bind_param('i', $id);
+                $stmt->execute();
+                require_once __DIR__ . '/../helpers.php';
+                log_activity($_SESSION['usuario_id'], $_SESSION['usuario_nombre'] ?? '', 'Eliminó usuario', 'ID: ' . $id);
+            }
+            header('Location: ' . BASE_URL . '?page=usuarios'); exit;
+        }
+
+        if ($action === 'toggle') {
+            $id = (int)($_GET['id'] ?? 0);
+            if ($id > 0) {
+                $stmt = $conn->prepare('SELECT estado FROM usuarios WHERE id = ? LIMIT 1');
+                $stmt->bind_param('i', $id);
+                $stmt->execute();
+                $row = $stmt->get_result()->fetch_assoc();
+                $new = ($row['estado'] === 'activo') ? 'inactivo' : 'activo';
+                $stmt = $conn->prepare('UPDATE usuarios SET estado = ? WHERE id = ?');
+                $stmt->bind_param('si', $new, $id);
+                $stmt->execute();
+                require_once __DIR__ . '/../helpers.php';
+                log_activity($_SESSION['usuario_id'], $_SESSION['usuario_nombre'] ?? '', 'Cambiò estado de usuario', 'ID: ' . $id . ' -> ' . $new);
+            }
+            header('Location: ' . BASE_URL . '?page=usuarios'); exit;
+        }
+
+        if ($action === 'reset') {
+            $id = (int)($_GET['id'] ?? 0);
+            if ($id > 0) {
+                $newPass = password_hash('changeme123', PASSWORD_DEFAULT);
+                $stmt = $conn->prepare('UPDATE usuarios SET password = ? WHERE id = ?');
+                $stmt->bind_param('si', $newPass, $id);
+                $stmt->execute();
+                $_SESSION['mensaje'] = 'Contraseña reiniciada a changeme123';
+                require_once __DIR__ . '/../helpers.php';
+                log_activity($_SESSION['usuario_id'], $_SESSION['usuario_nombre'] ?? '', 'Reinició contraseña', 'ID: ' . $id);
+            }
+            header('Location: ' . BASE_URL . '?page=usuarios'); exit;
+        }
+
+        // Lista por defecto
+        $result = $conn->query('SELECT id, nombre_empresa, nombre_completo, correo, rol, estado, fecha_registro FROM usuarios ORDER BY id DESC');
+        $usuarios = $result->fetch_all(MYSQLI_ASSOC);
+        require_once __DIR__ . '/../views/modulos/usuarios.php';
+    }
+
+    public function reportes() {
+        $conn = get_db_connection();
+        // Usuarios totales
+        $usuarios_total = $conn->query('SELECT COUNT(*) as total FROM usuarios')->fetch_assoc()['total'];
+        // Usuarios activos
+        $usuarios_activos = $conn->query("SELECT COUNT(*) as total FROM usuarios WHERE estado = 'activo'")->fetch_assoc()['total'];
+        // Usuarios inactivos
+        $usuarios_inactivos = $conn->query("SELECT COUNT(*) as total FROM usuarios WHERE estado != 'activo'")->fetch_assoc()['total'];
+        // Usuarios creados este mes
+        $usuarios_mes = $conn->query("SELECT COUNT(*) as total FROM usuarios WHERE MONTH(fecha_registro) = MONTH(CURRENT_DATE()) AND YEAR(fecha_registro)=YEAR(CURRENT_DATE())")->fetch_assoc()['total'];
+        // Eventos creados
+        $eventos_total = $conn->query('SELECT COUNT(*) as total FROM eventos')->fetch_assoc()['total'];
+        // Tipos de usuarios
+        $tipos = [];
+        $res = $conn->query('SELECT rol, COUNT(*) as total FROM usuarios GROUP BY rol');
+        while ($r = $res->fetch_assoc()) { $tipos[] = $r; }
+
+        require_once __DIR__ . '/../views/modulos/reportes.php';
     }
 }

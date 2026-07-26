@@ -110,3 +110,40 @@ function get_demo_messages() {
 
     return $_SESSION['demo_messages'];
 }
+
+// Registra una actividad en la tabla actividades.
+function log_activity($usuario_id, $usuario_nombre, $accion, $detalle = null) {
+    try {
+        $conn = get_db_connection();
+        $stmt = $conn->prepare('INSERT INTO actividades (usuario_id, usuario_nombre, accion, detalle) VALUES (?, ?, ?, ?)');
+        $stmt->bind_param('isss', $usuario_id, $usuario_nombre, $accion, $detalle);
+        $stmt->execute();
+    } catch (Exception $e) {
+        // No bloquear la aplicación si falla el log.
+    }
+}
+
+function is_admin() {
+    return (isset($_SESSION['usuario_rol']) && $_SESSION['usuario_rol'] === 'administrador');
+}
+
+function set_flash($page, $message) {
+    $_SESSION['flash_page'] = $page;
+    $_SESSION['flash_message'] = $message;
+}
+
+function get_flash($page) {
+    if (!empty($_SESSION['flash_page']) && !empty($_SESSION['flash_message']) && $_SESSION['flash_page'] === $page) {
+        $message = $_SESSION['flash_message'];
+        unset($_SESSION['flash_page'], $_SESSION['flash_message']);
+        return $message;
+    }
+    return null;
+}
+
+// Sanitiza una cadena para salida HTML y limita longitud.
+function sanitize_text($text, $max = 1024) {
+    $t = trim((string)$text);
+    if ($max > 0) $t = mb_substr($t, 0, $max);
+    return htmlspecialchars($t, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}

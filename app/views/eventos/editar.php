@@ -1,4 +1,4 @@
-<?php include '../app/views/layouts/header.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/header.php'; ?>
 
 <h2>Editar Evento</h2>
 <div class="card form-card" style="max-width: 600px; margin: 0 auto;">
@@ -8,7 +8,7 @@
     <form method="POST">
         <div class="form-group">
             <label>Título</label>
-            <input type="text" name="titulo" value="<?php echo htmlspecialchars($evento['titulo'] ?? ''); ?>" required>
+            <input type="text" name="nombre" value="<?php echo htmlspecialchars($evento['nombre'] ?? ''); ?>" required>
         </div>
         <div class="form-group">
             <label>Descripción</label>
@@ -26,4 +26,4 @@
     </form>
 </div>
 
-<?php include '../app/views/layouts/footer.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/footer.php'; ?>

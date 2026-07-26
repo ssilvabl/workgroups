@@ -1,0 +1,10 @@
+RewriteEngine On
+RewriteBase /wg/
+
+# Si la ruta apunta a un archivo o carpeta existente, servirlo directamente.
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Redirigir todo a public/index.php
+RewriteRule . /wg/public/index.php [L]

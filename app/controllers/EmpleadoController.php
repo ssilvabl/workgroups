@@ -6,7 +6,7 @@ class EmpleadoController {
         $conn = get_db_connection();
         $result = $conn->query('SELECT * FROM empleados ORDER BY id DESC');
         $empleados = $result->fetch_all(MYSQLI_ASSOC);
-        require_once '../app/views/empleados/listar.php';
+        require_once __DIR__ . '/../views/empleados/listar.php';
     }
 
     public function crear() {
@@ -32,7 +32,7 @@ class EmpleadoController {
             $error = 'Completa todos los campos obligatorios para crear el empleado.';
         }
 
-        require_once '../app/views/empleados/crear.php';
+        require_once __DIR__ . '/../views/empleados/crear.php';
     }
 
     public function editar() {
@@ -65,7 +65,7 @@ class EmpleadoController {
         $stmt->bind_param('i', $id);
         $stmt->execute();
         $empleado = $stmt->get_result()->fetch_assoc();
-        require_once '../app/views/empleados/editar.php';
+        require_once __DIR__ . '/../views/empleados/editar.php';
     }
 
     public function eliminar() {

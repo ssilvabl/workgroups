@@ -1,4 +1,4 @@
-<?php include '../app/views/layouts/header.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/header.php'; ?>
 
 <h2>Crear Nuevo Evento</h2>
 
@@ -9,8 +9,8 @@
         <?php endif; ?>
         <form method="POST">
             <div class="form-group">
-                <label for="titulo">Título del evento</label>
-                <input type="text" id="titulo" name="titulo" required>
+                <label for="nombre">Nombre del evento</label>
+                <input type="text" id="nombre" name="nombre" required>
             </div>
             <div class="form-group">
                 <label for="descripcion">Descripción</label>
@@ -29,4 +29,4 @@
     </div>
 </div>
 
-<?php include '../app/views/layouts/footer.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/footer.php'; ?>

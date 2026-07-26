@@ -31,12 +31,15 @@ CREATE TABLE empleados (
 -- Tabla de eventos
 CREATE TABLE eventos (
     id INT PRIMARY KEY AUTO_INCREMENT,
-    titulo VARCHAR(150) NOT NULL,
+    nombre VARCHAR(150) NOT NULL,
     descripcion TEXT,
-    fecha DATE NOT NULL,
+    fecha DATETIME NOT NULL,
     ubicacion VARCHAR(150),
+    creado_por_id INT,
+    creado_por_nombre VARCHAR(100),
     empresa_id INT,
     fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (creado_por_id) REFERENCES usuarios(id),
     FOREIGN KEY (empresa_id) REFERENCES usuarios(id)
 );
 
@@ -107,11 +110,11 @@ VALUES
 ('Ana López', 'Marketing', 'Administrador', 1),
 ('Carlos Ramírez', 'TI', 'Empleado', 1);
 
-INSERT INTO eventos (titulo, descripcion, fecha, ubicacion, empresa_id) 
+INSERT INTO eventos (nombre, descripcion, fecha, ubicacion, creado_por_id, empresa_id) 
 VALUES 
-('Capacitación de Seguridad', 'Recuerden asistir a la capacitación de seguridad informática.', '2026-06-15', 'Sala Principal', 1),
-('Integración Empresarial', 'Evento de integración para todos los colaboradores.', '2026-06-22', 'Zona Social', 1),
-('Reunión General', 'Reunión general de la empresa con todos los departamentos.', '2026-06-30', 'Virtual', 1);
+('Capacitación de Seguridad', 'Recuerden asistir a la capacitación de seguridad informática.', '2026-06-15 10:00:00', 'Sala Principal', 1, 1),
+('Integración Empresarial', 'Evento de integración para todos los colaboradores.', '2026-06-22 15:00:00', 'Zona Social', 1, 1),
+('Reunión General', 'Reunión general de la empresa con todos los departamentos.', '2026-06-30 09:00:00', 'Virtual', 1, 1);
 
 INSERT INTO documentos (nombre, area, ruta_archivo, empresa_id) 
 VALUES 

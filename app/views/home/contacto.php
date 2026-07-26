@@ -1,4 +1,4 @@
-<?php include '../app/views/layouts/header.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/header.php'; ?>
 
 <h2>Contacto</h2>
 
@@ -30,4 +30,4 @@
     </div>
 </div>
 
-<?php include '../app/views/layouts/footer.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/footer.php'; ?>

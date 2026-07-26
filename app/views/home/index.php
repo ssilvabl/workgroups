@@ -1,9 +1,187 @@
-<?php include '../app/views/layouts/header.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/header.php'; ?>
+
+<?php if (isset($_SESSION['usuario_id'])): 
+    $conn = get_db_connection();
+    // Publicaciones recientes
+    $pubs = $conn->query('SELECT * FROM publicaciones ORDER BY fecha_creacion DESC LIMIT 20')->fetch_all(MYSQLI_ASSOC);
+?>
+
+<div class="dashboard-layout">
+    <aside class="sidebar">
+        <h3 style="padding: 1rem 1.5rem; color: white;">Menú</h3>
+        <a class="sidebar-item active" href="javascript:;" id="sidebarPublicaciones"><span>Publicaciones</span></a>
+        <a class="sidebar-item" href="javascript:;" id="sidebarMensajes"><span>Mensajes</span></a>
+        <a class="sidebar-item" href="javascript:;" id="sidebarEventos"><span>Eventos</span></a>
+        <a class="sidebar-item" href="javascript:;" id="sidebarDocumentos"><span>Documentos</span></a>
+    </aside>
+
+    <div class="main-content">
+        <!-- Sección de Publicaciones -->
+        <div id="publicacionesSection" style="display:block;">
+            <div class="card">
+                <form id="homePublicarForm">
+                    <div class="form-group">
+                        <input type="text" id="home_titulo" name="titulo" placeholder="Título" required>
+                    </div>
+                    <div class="form-group">
+                        <textarea id="home_contenido" name="contenido" placeholder="¿Qué quieres compartir hoy?" required></textarea>
+                    </div>
+                    <input type="hidden" id="home_categoria" name="categoria" value="General">
+                    <button type="submit" class="btn btn-primary">Publicar</button>
+                </form>
+            </div>
+
+            <div style="margin-bottom:1rem;display:flex;gap:0.5rem;">
+                <button id="filterPropias" class="btn btn-primary">Propias</button>
+                <button id="filterTodas" class="btn">Todas</button>
+            </div>
+
+            <div id="homePublicacionesList">
+            <?php if (!empty($pubs)): foreach ($pubs as $p): ?>
+                <div class="card pub-item" data-creator-id="<?php echo (int)($p['creado_por_id'] ?? 0); ?>" data-pub-id="<?php echo (int)$p['id']; ?>">
+                    <div style="font-weight:600; margin-bottom:6px"><?php echo sanitize_text($p['titulo']); ?></div>
+                    <div style="font-size:0.85rem;color:#555;margin-bottom:8px;"><strong>Por:</strong> <?php echo htmlspecialchars($p['creado_por_nombre'] ?: 'Anónimo'); ?></div>
+                    <div style="color:#444; margin-bottom:8px"><?php echo nl2br(sanitize_text($p['contenido'])); ?></div>
+                    <div style="font-size:0.85rem;color:#666;margin-bottom:8px;">Publicado: <?php echo htmlspecialchars($p['fecha_creacion']); ?></div>
+                    <div class="crud-actions" style="display:<?php echo ((int)($p['creado_por_id'] ?? 0) === (int)($_SESSION['usuario_id'] ?? 0)) ? 'block' : 'none'; ?>">
+                        <a href="javascript:;" class="btn btn-secondary editBtn" data-pub-id="<?php echo (int)$p['id']; ?>" style="font-size:0.85rem;padding:0.4rem 0.8rem;">Editar</a>
+                        <a href="javascript:;" class="btn deleteBtn" data-pub-id="<?php echo (int)$p['id']; ?>" style="background:#dc3545;color:#fff;font-size:0.85rem;padding:0.4rem 0.8rem;margin-left:0.5rem;">Eliminar</a>
+                    </div>
+                </div>
+            <?php endforeach; else: ?>
+                <div class="card">No hay publicaciones aún.</div>
+            <?php endif; ?>
+            </div>
+        </div>
+
+        <!-- Sección de Mensajes -->
+        <div id="mensajesSection" style="display:none;">
+            <div style="text-align:center;color:#999;padding:2rem;">Cargando mensajes...</div>
+        </div>
+
+        <!-- Sección de Eventos -->
+        <div id="eventosSection" style="display:none;">
+            <div class="card">
+                <form id="homeEventoForm">
+                    <div class="form-group">
+                        <input type="text" id="home_evento_nombre" name="nombre" placeholder="Nombre del evento" required>
+                    </div>
+                    <div class="form-group">
+                        <textarea id="home_evento_descripcion" name="descripcion" placeholder="Descripción del evento" required></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="home_evento_fecha">Fecha</label>
+                        <input type="datetime-local" id="home_evento_fecha" name="fecha" required>
+                    </div>
+                    <div class="form-group">
+                        <input type="text" id="home_evento_ubicacion" name="ubicacion" placeholder="Ubicación (opcional)">
+                    </div>
+                    <button type="submit" class="btn btn-primary">Crear Evento</button>
+                </form>
+            </div>
+
+            <div id="homeEventosList">
+                <div class="card">Cargando eventos...</div>
+            </div>
+        </div>
+
+        <!-- Seccion de Documentos -->
+        <div id="documentosSection" style="display:none;">
+            <!-- En colaborador se oculta el formulario: solo lectura -->
+            <?php if (($_SESSION['usuario_rol'] ?? '') !== 'colaborador'): ?>
+                <div class="card">
+                    <form id="homeDocumentoForm">
+                        <div class="form-group">
+                            <input type="text" id="home_doc_nombre" name="nombre" placeholder="Nombre del documento" required>
+                        </div>
+                        <div class="form-group">
+                            <input type="text" id="home_doc_area" name="area" placeholder="Area" required>
+                        </div>
+                        <div class="form-group">
+                            <input type="date" id="home_doc_fecha" name="fecha" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="home_doc_visibilidad">Visibilidad</label>
+                            <select id="home_doc_visibilidad" name="visibilidad" style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;">
+                                <option value="empresa">Empresa: <?php echo htmlspecialchars($_SESSION['nombre_empresa'] ?? 'Empresa'); ?></option>
+                                <option value="workgroup">Workgroups (todas las empresas)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Contenido enriquecido</label>
+                            <div id="homeDocToolbar" style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.5rem;">
+                                <button type="button" class="btn doc-toolbar-btn" data-cmd="bold"><strong>B</strong></button>
+                                <button type="button" class="btn doc-toolbar-btn" data-cmd="italic"><em>I</em></button>
+                                <button type="button" class="btn doc-toolbar-btn" data-cmd="underline"><u>U</u></button>
+                                <button type="button" class="btn doc-toolbar-btn" data-cmd="insertUnorderedList">Lista</button>
+                                <button type="button" class="btn doc-toolbar-btn" data-cmd="insertOrderedList">Numerada</button>
+                                <button type="button" class="btn doc-toolbar-btn" data-cmd="formatBlock" data-value="h2">Titulo</button>
+                                <button type="button" class="btn doc-toolbar-btn" data-cmd="formatBlock" data-value="p">Parrafo</button>
+                                <button type="button" class="btn doc-toolbar-btn" data-cmd="justifyLeft">Izq</button>
+                                <button type="button" class="btn doc-toolbar-btn" data-cmd="justifyCenter">Centro</button>
+                                <button type="button" class="btn doc-toolbar-btn" data-cmd="justifyRight">Der</button>
+                                <select class="doc-font-size" style="padding:0.25rem;border:1px solid #ccc;border-radius:4px;">
+                                    <option value="3">Tamano</option>
+                                    <option value="1">10px</option>
+                                    <option value="2">13px</option>
+                                    <option value="3">16px</option>
+                                    <option value="4">18px</option>
+                                    <option value="5">24px</option>
+                                </select>
+                                <input type="color" class="doc-color" value="#1f4e79" title="Color de texto" style="width:34px;height:34px;border:1px solid #ccc;border-radius:4px;padding:0;">
+                                <button type="button" class="btn doc-link-btn">Enlace</button>
+                                <button type="button" class="btn doc-unlink-btn">Quitar enlace</button>
+                            </div>
+                            <div id="home_doc_editor" contenteditable="true" style="min-height:180px;border:1px solid #ccc;border-radius:6px;padding:0.75rem;background:#fff;"></div>
+                            <textarea id="home_doc_contenido_html" name="contenido_html" style="display:none;"></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Crear Documento</button>
+                    </form>
+                </div>
+            <?php endif; ?>
+
+            <div style="margin-bottom:1rem;display:flex;gap:0.5rem;">
+                <button id="docFilterEmpresa" class="btn btn-primary">Empresa: <?php echo htmlspecialchars($_SESSION['nombre_empresa'] ?? 'Empresa'); ?></button>
+                <button id="docFilterWorkgroup" class="btn">Workgroups</button>
+            </div>
+
+            <div id="homeDocumentosList">
+                <div class="card">Cargando documentos...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para editar publicación -->
+<div id="editModal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;justify-content:center;align-items:center;">
+    <div class="card" style="max-width:600px;width:90%;max-height:80vh;overflow-y:auto;">
+        <h3>Editar Publicación</h3>
+        <form id="editForm">
+            <input type="hidden" id="editPubId" name="pub_id">
+            <div class="form-group">
+                <label for="editTitulo">Título</label>
+                <input type="text" id="editTitulo" name="titulo" required>
+            </div>
+            <div class="form-group">
+                <label for="editCategoria">Categoría</label>
+                <input type="text" id="editCategoria" name="categoria" value="General">
+            </div>
+            <div class="form-group">
+                <label for="editContenido">Contenido</label>
+                <textarea id="editContenido" name="contenido" rows="6" required></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Guardar</button>
+            <button type="button" class="btn btn-secondary" onclick="document.getElementById('editModal').style.display='none';">Cancelar</button>
+        </form>
+    </div>
+</div>
+
+<?php else: ?>
 
 <div class="hero">
     <h1>Centraliza toda la comunicación de tu empresa</h1>
     <p>WorkGroups es una plataforma colaborativa diseñada para empresas e instituciones que desean gestionar información, noticias, eventos y comunicación interna desde un único lugar.</p>
-    <a href="<?php echo BASE_URL; ?>?page=register" class="btn btn-primary">Comenzar</a>
+    <a href="<?php echo BASE_URL; ?>?page=login" class="btn btn-primary">Iniciar sesión</a>
 </div>
 
 <div class="grid">
@@ -36,4 +214,1455 @@
     </div>
 </div>
 
-<?php include '../app/views/layouts/footer.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/footer.php'; ?>
+
+<?php endif; ?>
+
+<script>
+(function(){
+    const form = document.getElementById('homePublicarForm');
+    const list = document.getElementById('homePublicacionesList');
+    const filterPropias = document.getElementById('filterPropias');
+    const filterTodas = document.getElementById('filterTodas');
+    const currentUserId = <?php echo (int)($_SESSION['usuario_id'] ?? 0); ?>;
+    const currentUser = '<?php echo htmlspecialchars($_SESSION['usuario_nombre'] ?? 'Tú'); ?>';
+    const currentUserRole = '<?php echo htmlspecialchars($_SESSION['usuario_rol'] ?? 'colaborador'); ?>';
+    const currentCompanyName = <?php echo json_encode($_SESSION['nombre_empresa'] ?? 'Empresa'); ?>;
+    const sidebarButtons = {
+        publicaciones: document.getElementById('sidebarPublicaciones'),
+        mensajes: document.getElementById('sidebarMensajes'),
+        eventos: document.getElementById('sidebarEventos'),
+        documentos: document.getElementById('sidebarDocumentos')
+    };
+    const sectionDivs = {
+        publicaciones: document.getElementById('publicacionesSection'),
+        mensajes: document.getElementById('mensajesSection'),
+        eventos: document.getElementById('eventosSection'),
+        documentos: document.getElementById('documentosSection')
+    };
+    let filterMode = 'propias';
+    let docFilterMode = 'empresa';
+    let documentosCache = [];
+    let currentSection = 'publicaciones';
+
+    // Sidebar navigation
+    sidebarButtons.publicaciones.addEventListener('click', function(e){
+        e.preventDefault();
+        switchSection('publicaciones');
+    });
+    sidebarButtons.mensajes.addEventListener('click', function(e){
+        e.preventDefault();
+        switchSection('mensajes');
+    });
+    sidebarButtons.eventos.addEventListener('click', function(e){
+        e.preventDefault();
+        switchSection('eventos');
+    });
+    sidebarButtons.documentos.addEventListener('click', function(e){
+        e.preventDefault();
+        switchSection('documentos');
+    });
+
+    function switchSection(section) {
+        Object.keys(sectionDivs).forEach(function(key){
+            if (sectionDivs[key]) {
+                sectionDivs[key].style.display = (key === section) ? 'block' : 'none';
+            }
+        });
+        Object.keys(sidebarButtons).forEach(function(key){
+            sidebarButtons[key].classList.remove('active');
+        });
+        sidebarButtons[section].classList.add('active');
+        currentSection = section;
+
+        if (section === 'mensajes') {
+            loadMessages();
+        } else if (section === 'eventos') {
+            loadEventos();
+        } else if (section === 'documentos') {
+            loadDocumentos();
+        } else {
+            stopPolling();
+        }
+    }
+
+    function loadMessages() {
+        const mensajesSection = document.getElementById('mensajesSection');
+        mensajesSection.innerHTML = '<div style="text-align:center;color:#999;padding:2rem;">Cargando mensajes...</div>';
+        
+        stopPolling();
+        lastMessageCount = 0;
+        
+        fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=messages').then(function(resp){
+            return resp.json();
+        }).then(function(data){
+            if (data.success) {
+                lastMessageCount = 0;
+                renderMessagesSection(data);
+            } else {
+                mensajesSection.innerHTML = '<div class="card" style="color:#c33;">Error al cargar mensajes.</div>';
+            }
+        }).catch(function(err){
+            console.error(err);
+            mensajesSection.innerHTML = '<div class="card" style="color:#c33;">Error al cargar mensajes.</div>';
+        });
+    }
+
+    function renderMessagesSection(data) {
+        const mensajesSection = document.getElementById('mensajesSection');
+        const grupos = data.grupos || [];
+        const privados = data.privados || [];
+
+        let html = '<div style="display:grid;grid-template-columns:250px 1fr;gap:1rem;height:100%;position:relative;">';
+        
+        // Sidebar de mensajes
+        html += '<aside class="card" style="max-height:600px;overflow-y:auto;">';
+        html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">';
+        html += '<h4 style="margin:0;">Grupos</h4>';
+        html += '<button id="btnNewGroup" class="btn btn-primary" style="padding:0.3rem 0.6rem;font-size:0.85rem;">+</button>';
+        html += '</div>';
+        html += '<ul style="list-style:none;padding:0;margin:0;" id="gruposList">';
+        if (grupos.length > 0) {
+            grupos.forEach(function(g){
+                html += '<li style="padding:0.5rem;border-bottom:1px solid #eee;border-radius:4px;transition:background 0.2s;display:flex;justify-content:space-between;align-items:center;" class="msg-group-item" data-group-id="'+g.id+'" data-grupo-nombre="'+escapeAttr(g.nombre)+'" data-grupo-desc="'+escapeAttr(g.descripcion)+'">' +
+                        '<div style="flex:1;cursor:pointer;padding:0.3rem;" class="group-link">' +
+                        '<strong>'+escapeHtml(g.nombre)+'</strong><br><small style="color:#999;">'+g.miembros+' miembros</small></div>' +
+                        '<div style="display:flex;gap:0.3rem;">' +
+                        '<button class="group-edit-btn" style="padding:0.2rem 0.4rem;font-size:0.7rem;background:#007bff;color:white;border:none;border-radius:3px;cursor:pointer;">✎</button>' +
+                        '<button class="group-delete-btn" style="padding:0.2rem 0.4rem;font-size:0.7rem;background:#dc3545;color:white;border:none;border-radius:3px;cursor:pointer;">✕</button>' +
+                        '</div></li>';
+            });
+        } else {
+            html += '<li style="padding:0.5rem;color:#999;">No hay grupos</li>';
+        }
+        html += '</ul>';
+
+        html += '<h4 style="margin-top:1rem;">Chats Privados</h4>';
+        html += '<input type="text" id="searchPrivateUsers" placeholder="Buscar usuario..." style="width:100%;padding:0.5rem;margin-bottom:0.5rem;border:1px solid #ccc;border-radius:4px;font-size:0.9rem;" />';
+        html += '<ul style="list-style:none;padding:0;margin:0;max-height:200px;overflow-y:auto;" id="privateUsersList">';
+        if (privados.length > 0) {
+            privados.forEach(function(p){
+                html += '<li style="padding:0.5rem;border-bottom:1px solid #eee;cursor:pointer;border-radius:4px;transition:background 0.2s;" class="msg-private-item" data-chat-key="'+escapeAttr(p.chat_key)+'" data-partner-name="'+escapeAttr(p.nombre)+'">' +
+                        '<strong>'+escapeHtml(p.nombre)+'</strong><br><small style="color:#999;">Chat privado</small></li>';
+            });
+        } else {
+            html += '<li style="padding:0.5rem;color:#999;">No hay chats</li>';
+        }
+        html += '</ul>';
+        html += '<ul style="list-style:none;padding:0;margin:0.5rem 0 0 0;max-height:150px;overflow-y:auto;" id="searchResultsList"></ul>';
+        html += '</aside>';
+
+        // Área de chat
+        html += '<div class="card" style="display:flex;flex-direction:column;max-height:600px;">';
+        html += '<h4 id="chatTitle">Selecciona un chat</h4>';
+        html += '<div id="chatFeed" style="flex:1;overflow-y:auto;border:1px solid #eee;padding:1rem;margin-bottom:1rem;background:#f9f9f9;">';
+        html += '<div style="text-align:center;color:#999;padding:2rem 0;">Elige un grupo o un chat privado para comenzar.</div>';
+        html += '</div>';
+        
+        html += '<form id="chatForm" style="display:flex;gap:0.5rem;">' +
+            '<input type="text" id="chatInput" placeholder="Selecciona un chat para escribir..." disabled style="flex:1;padding:0.5rem;border:1px solid #ccc;border-radius:4px;" />' +
+            '<button type="submit" id="chatSendBtn" class="btn btn-primary" style="padding:0.5rem 1rem;" disabled>Enviar</button>' +
+            '<input type="hidden" id="chatType" value="" />' +
+                '<input type="hidden" id="chatId" value="0" />' +
+                '<input type="hidden" id="chatKey" value="" />' +
+                '</form>';
+        html += '</div>';
+        html += '</div>';
+
+        mensajesSection.innerHTML = html;
+
+        // Event listeners para grupos
+        document.querySelectorAll('.msg-group-item').forEach(function(el){
+            el.onmouseover = function(){ this.style.background = '#f0f0f0'; };
+            el.onmouseout = function(){ this.style.background = 'transparent'; };
+            
+            const groupLink = el.querySelector('.group-link');
+            groupLink.addEventListener('click', function(){
+                const groupId = el.getAttribute('data-group-id');
+                loadGroupMessages(groupId);
+            });
+            
+            const editBtn = el.querySelector('.group-edit-btn');
+            editBtn.addEventListener('click', function(e){
+                e.stopPropagation();
+                const groupId = el.getAttribute('data-group-id');
+                const nombre = el.getAttribute('data-grupo-nombre');
+                const desc = el.getAttribute('data-grupo-desc');
+                showEditGroupModal(groupId, nombre, desc);
+            });
+            
+            const deleteBtn = el.querySelector('.group-delete-btn');
+            deleteBtn.addEventListener('click', function(e){
+                e.stopPropagation();
+                const groupId = el.getAttribute('data-group-id');
+                deleteGroup(groupId);
+            });
+        });
+
+        // Event listener para botón crear grupo
+        const btnNewGroup = document.getElementById('btnNewGroup');
+        if (btnNewGroup) {
+            btnNewGroup.addEventListener('click', function(e){
+                e.preventDefault();
+                e.stopPropagation();
+                showCreateGroupModal();
+            });
+        }
+
+        // Event listeners para chats privados existentes
+        document.querySelectorAll('.msg-private-item').forEach(function(el){
+            el.onmouseover = function(){ this.style.background = '#f0f0f0'; };
+            el.onmouseout = function(){ this.style.background = 'transparent'; };
+            el.addEventListener('click', function(){
+                const chatKey = this.getAttribute('data-chat-key');
+                loadPrivateMessages(chatKey);
+            });
+        });
+
+        // Event listeners para búsqueda de usuarios
+        document.getElementById('searchPrivateUsers').addEventListener('input', function(){
+            const q = this.value.trim();
+            if (q.length > 0) {
+                searchUsersForPrivateChat(q);
+            } else {
+                document.getElementById('searchResultsList').innerHTML = '';
+            }
+        });
+
+        // Event listener para enviar mensajes
+        document.getElementById('chatForm').addEventListener('submit', function(e){
+            e.preventDefault();
+            sendMessage();
+        });
+    }
+
+    function searchUsersForPrivateChat(query) {
+        fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=users&q=' + encodeURIComponent(query)).then(function(resp){
+            return resp.json();
+        }).then(function(users){
+            const searchList = document.getElementById('searchResultsList');
+            searchList.innerHTML = '';
+            if (users.length > 0) {
+                users.forEach(function(user){
+                    const li = document.createElement('li');
+                    li.style.cssText = 'padding:0.5rem;border-bottom:1px solid #eee;cursor:pointer;border-radius:4px;transition:background 0.2s;';
+                    
+                    const strong = document.createElement('strong');
+                    strong.textContent = user.nombre_completo;
+                    li.appendChild(strong);
+                    
+                    li.appendChild(document.createElement('br'));
+                    
+                    const small = document.createElement('small');
+                    small.style.color = '#999';
+                    small.textContent = user.correo;
+                    li.appendChild(small);
+                    
+                    li.onmouseover = function(){ this.style.background = '#f0f0f0'; };
+                    li.onmouseout = function(){ this.style.background = 'transparent'; };
+                    li.onclick = function(){
+                        startPrivateChat(user.id, user.nombre_completo);
+                    };
+                    searchList.appendChild(li);
+                });
+            }
+        }).catch(function(err){
+            console.error(err);
+        });
+    }
+
+    function startPrivateChat(userId, userName) {
+        fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=startPrivateChat&usuario_id=' + userId).then(function(resp){
+            return resp.json();
+        }).then(function(data){
+            if (data.success) {
+                document.getElementById('searchPrivateUsers').value = '';
+                document.getElementById('searchResultsList').innerHTML = '';
+                loadPrivateMessages(data.chat_key);
+            }
+        }).catch(function(err){
+            console.error(err);
+        });
+    }
+
+    function showCreateGroupModal() {
+        console.log('Abriendo modal crear grupo...');
+        const modal = document.createElement('div');
+        modal.id = 'createGroupModal';
+        modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:3000;display:flex;justify-content:center;align-items:center;';
+        
+        let currentMembers = [];
+        
+        const cardDiv = document.createElement('div');
+        cardDiv.className = 'card';
+        cardDiv.style.cssText = 'width:80%;max-width:500px;max-height:80vh;overflow-y:auto;padding:1.5rem;';
+        cardDiv.innerHTML = '<h3>Crear Grupo</h3>' +
+                        '<form id="createGroupForm" style="display:contents;">' +
+                        '<div class="form-group">' +
+                        '<label>Nombre del grupo</label>' +
+                        '<input type="text" name="nombre" required style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;">' +
+                        '</div>' +
+                        '<div class="form-group">' +
+                        '<label>Descripción</label>' +
+                        '<textarea name="descripcion" style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;height:80px;"></textarea>' +
+                        '</div>' +
+                        '<div class="form-group">' +
+                        '<label>Seleccionar miembros</label>' +
+                        '<input type="text" id="searchMembersInput" placeholder="Buscar usuario..." style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;margin-bottom:0.5rem;">' +
+                        '<ul id="membersList" style="list-style:none;padding:0.5rem;margin:0;border:1px solid #ccc;border-radius:4px;max-height:150px;overflow-y:auto;background:white;"></ul>' +
+                        '</div>' +
+                        '<div id="selectedMembers" style="margin-bottom:1rem;"></div>' +
+                        '</form>';
+        
+        const buttonsDiv = document.createElement('div');
+        buttonsDiv.style.cssText = 'display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem;';
+        
+        const submitBtn = document.createElement('button');
+        submitBtn.type = 'submit';
+        submitBtn.className = 'btn btn-primary';
+        submitBtn.textContent = 'Crear Grupo';
+        submitBtn.style.cssText = 'padding:0.5rem 1rem;background:#007bff;color:white;border:none;border-radius:4px;cursor:pointer;';
+        
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn btn-secondary';
+        cancelBtn.textContent = 'Cancelar';
+        cancelBtn.style.cssText = 'padding:0.5rem 1rem;background:#6c757d;color:white;border:none;border-radius:4px;cursor:pointer;';
+        cancelBtn.onclick = function(){ modal.remove(); };
+        
+        buttonsDiv.appendChild(submitBtn);
+        buttonsDiv.appendChild(cancelBtn);
+        cardDiv.appendChild(buttonsDiv);
+        
+        modal.appendChild(cardDiv);
+        document.body.appendChild(modal);
+        
+        modal.onclick = function(e){
+            if (e.target === modal) modal.remove();
+        };
+
+        const renderSelectedMembers = function() {
+            const selectedDiv = document.getElementById('selectedMembers');
+            selectedDiv.innerHTML = '';
+            if (currentMembers.length > 0) {
+                const strong = document.createElement('strong');
+                strong.textContent = 'Miembros seleccionados:';
+                selectedDiv.appendChild(strong);
+                selectedDiv.appendChild(document.createElement('br'));
+                
+                currentMembers.forEach(function(m, idx){
+                    const tag = document.createElement('span');
+                    tag.style.cssText = 'display:inline-block;background:#007bff;color:white;padding:0.3rem 0.6rem;border-radius:3px;margin:0.2rem 0.2rem 0.2rem 0;font-size:0.9rem;';
+                    tag.innerHTML = escapeHtml(m.nombre_completo) + ' <span style="cursor:pointer;margin-left:0.5rem;font-weight:bold;" data-idx="'+idx+'">✕</span>';
+                    
+                    tag.querySelector('[data-idx]').onclick = function(e){
+                        e.stopPropagation();
+                        currentMembers.splice(idx, 1);
+                        renderSelectedMembers();
+                    };
+                    selectedDiv.appendChild(tag);
+                });
+            }
+            
+            // Update hidden inputs
+            let memberIds = currentMembers.map(m => m.id);
+            const form = document.getElementById('createGroupForm');
+            if (form) {
+                form.querySelectorAll('input[name="miembros[]"]').forEach(el => el.remove());
+                memberIds.forEach(id => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'miembros[]';
+                    input.value = id;
+                    form.appendChild(input);
+                });
+            }
+        };
+
+        const searchInput = document.getElementById('searchMembersInput');
+        if (searchInput) {
+            searchInput.addEventListener('input', function(){
+                const q = this.value.trim();
+                const membersList = document.getElementById('membersList');
+                if (q.length > 0) {
+                    fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=users&q=' + encodeURIComponent(q)).then(function(resp){
+                        return resp.json();
+                    }).then(function(users){
+                        membersList.innerHTML = '';
+                        users.forEach(function(user){
+                            if (!currentMembers.find(m => m.id === user.id)) {
+                                const li = document.createElement('li');
+                                li.style.cssText = 'padding:0.5rem;border-bottom:1px solid #eee;cursor:pointer;font-size:0.9rem;';
+                                li.textContent = escapeHtml(user.nombre_completo) + ' (' + escapeHtml(user.correo) + ')';
+                                li.onmouseover = function(){ this.style.background = '#f5f5f5'; };
+                                li.onmouseout = function(){ this.style.background = 'transparent'; };
+                                li.onclick = function(){
+                                    currentMembers.push(user);
+                                    renderSelectedMembers();
+                                    membersList.innerHTML = '';
+                                    searchInput.value = '';
+                                };
+                                membersList.appendChild(li);
+                            }
+                        });
+                    }).catch(function(err){
+                        console.error('Error buscando usuarios:', err);
+                    });
+                } else {
+                    membersList.innerHTML = '';
+                }
+            });
+        }
+
+        const form = document.getElementById('createGroupForm');
+        if (form) {
+            submitBtn.addEventListener('click', function(e){
+                e.preventDefault();
+                const nombre = form.querySelector('input[name="nombre"]').value.trim();
+                const descripcion = form.querySelector('textarea[name="descripcion"]').value.trim();
+                
+                if (!nombre) {
+                    alert('Por favor ingresa un nombre para el grupo');
+                    return;
+                }
+                
+                const fd = new FormData();
+                fd.append('nombre', nombre);
+                fd.append('descripcion', descripcion);
+                currentMembers.forEach(m => fd.append('miembros[]', m.id));
+                
+                fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=createGroup', { method: 'POST', body: fd }).then(function(resp){
+                    return resp.json();
+                }).then(function(data){
+                    if (data.success) {
+                        console.log('Grupo creado exitosamente');
+                        modal.remove();
+                        loadMessages();
+                    } else {
+                        alert('Error: ' + (data.error || 'No se pudo crear el grupo'));
+                    }
+                }).catch(function(err){
+                    console.error('Error al crear grupo:', err);
+                    alert('Error al crear el grupo');
+                });
+            });
+        }
+    }
+
+    function showEditGroupModal(grupoId, nombre, descripcion) {
+        const modal = document.createElement('div');
+        modal.id = 'editGroupModal';
+        modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:3000;display:flex;justify-content:center;align-items:center;';
+        
+        let editMembers = [];
+        
+        const cardDiv = document.createElement('div');
+        cardDiv.className = 'card';
+        cardDiv.style.cssText = 'width:80%;max-width:500px;max-height:80vh;overflow-y:auto;padding:1.5rem;';
+        cardDiv.innerHTML = '<h3>Editar Grupo</h3>' +
+                        '<form id="editGroupForm" style="display:contents;">' +
+                        '<input type="hidden" name="id" value="'+grupoId+'">' +
+                        '<div class="form-group">' +
+                        '<label>Nombre del grupo</label>' +
+                        '<input type="text" name="nombre" value="'+nombre+'" required style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;">' +
+                        '</div>' +
+                        '<div class="form-group">' +
+                        '<label>Descripción</label>' +
+                        '<textarea name="descripcion" style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;height:80px;">'+descripcion+'</textarea>' +
+                        '</div>' +
+                        '<div class="form-group">' +
+                        '<label>Seleccionar miembros</label>' +
+                        '<input type="text" id="editSearchMembers" placeholder="Buscar usuario..." style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;margin-bottom:0.5rem;">' +
+                        '<ul id="editMembersList" style="list-style:none;padding:0.5rem;margin:0;border:1px solid #ccc;border-radius:4px;max-height:150px;overflow-y:auto;background:white;"></ul>' +
+                        '</div>' +
+                        '<div id="editSelectedMembers" style="margin-bottom:1rem;"></div>' +
+                        '</form>';
+        
+        const buttonsDiv = document.createElement('div');
+        buttonsDiv.style.cssText = 'display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1rem;';
+        
+        const submitBtn = document.createElement('button');
+        submitBtn.type = 'submit';
+        submitBtn.className = 'btn btn-primary';
+        submitBtn.textContent = 'Guardar';
+        submitBtn.style.cssText = 'padding:0.5rem 1rem;background:#007bff;color:white;border:none;border-radius:4px;cursor:pointer;';
+        
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn btn-secondary';
+        cancelBtn.textContent = 'Cancelar';
+        cancelBtn.style.cssText = 'padding:0.5rem 1rem;background:#6c757d;color:white;border:none;border-radius:4px;cursor:pointer;';
+        cancelBtn.onclick = function(){ modal.remove(); };
+        
+        buttonsDiv.appendChild(submitBtn);
+        buttonsDiv.appendChild(cancelBtn);
+        cardDiv.appendChild(buttonsDiv);
+        
+        modal.appendChild(cardDiv);
+        document.body.appendChild(modal);
+        
+        modal.onclick = function(e){
+            if (e.target === modal) modal.remove();
+        };
+
+        const renderEditSelectedMembers = function() {
+            const selectedDiv = document.getElementById('editSelectedMembers');
+            selectedDiv.innerHTML = '';
+            if (editMembers.length > 0) {
+                const strong = document.createElement('strong');
+                strong.textContent = 'Miembros seleccionados:';
+                selectedDiv.appendChild(strong);
+                selectedDiv.appendChild(document.createElement('br'));
+                
+                editMembers.forEach(function(m, idx){
+                    const tag = document.createElement('span');
+                    tag.style.cssText = 'display:inline-block;background:#007bff;color:white;padding:0.3rem 0.6rem;border-radius:3px;margin:0.2rem 0.2rem 0.2rem 0;font-size:0.9rem;';
+                    tag.innerHTML = escapeHtml(m.nombre_completo) + ' <span style="cursor:pointer;margin-left:0.5rem;font-weight:bold;" data-idx="'+idx+'">✕</span>';
+                    
+                    tag.querySelector('[data-idx]').onclick = function(e){
+                        e.stopPropagation();
+                        editMembers.splice(idx, 1);
+                        renderEditSelectedMembers();
+                    };
+                    selectedDiv.appendChild(tag);
+                });
+            }
+            
+            // Update hidden inputs
+            let memberIds = editMembers.map(m => m.id);
+            const form = document.getElementById('editGroupForm');
+            if (form) {
+                form.querySelectorAll('input[name="miembros[]"]').forEach(el => el.remove());
+                memberIds.forEach(id => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'miembros[]';
+                    input.value = id;
+                    form.appendChild(input);
+                });
+            }
+        };
+
+        const searchInput = document.getElementById('editSearchMembers');
+        if (searchInput) {
+            searchInput.addEventListener('input', function(){
+                const q = this.value.trim();
+                const membersList = document.getElementById('editMembersList');
+                if (q.length > 0) {
+                    fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=users&q=' + encodeURIComponent(q)).then(function(resp){
+                        return resp.json();
+                    }).then(function(users){
+                        membersList.innerHTML = '';
+                        users.forEach(function(user){
+                            if (!editMembers.find(m => m.id === user.id)) {
+                                const li = document.createElement('li');
+                                li.style.cssText = 'padding:0.5rem;border-bottom:1px solid #eee;cursor:pointer;font-size:0.9rem;';
+                                li.textContent = escapeHtml(user.nombre_completo) + ' (' + escapeHtml(user.correo) + ')';
+                                li.onmouseover = function(){ this.style.background = '#f5f5f5'; };
+                                li.onmouseout = function(){ this.style.background = 'transparent'; };
+                                li.onclick = function(){
+                                    editMembers.push(user);
+                                    renderEditSelectedMembers();
+                                    membersList.innerHTML = '';
+                                    searchInput.value = '';
+                                };
+                                membersList.appendChild(li);
+                            }
+                        });
+                    }).catch(function(err){
+                        console.error('Error buscando usuarios:', err);
+                    });
+                } else {
+                    membersList.innerHTML = '';
+                }
+            });
+        }
+
+        const form = document.getElementById('editGroupForm');
+        if (form) {
+            submitBtn.addEventListener('click', function(e){
+                e.preventDefault();
+                const nombre_input = form.querySelector('input[name="nombre"]').value.trim();
+                const descripcion_input = form.querySelector('textarea[name="descripcion"]').value.trim();
+                
+                if (!nombre_input) {
+                    alert('Por favor ingresa un nombre para el grupo');
+                    return;
+                }
+                
+                const fd = new FormData();
+                fd.append('id', grupoId);
+                fd.append('nombre', nombre_input);
+                fd.append('descripcion', descripcion_input);
+                editMembers.forEach(m => fd.append('miembros[]', m.id));
+                
+                fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=editGroup', { method: 'POST', body: fd }).then(function(resp){
+                    return resp.json();
+                }).then(function(data){
+                    if (data.success) {
+                        modal.remove();
+                        loadMessages();
+                    } else {
+                        alert('Error: ' + (data.error || 'No se pudo actualizar el grupo'));
+                    }
+                }).catch(function(err){
+                    console.error('Error al actualizar grupo:', err);
+                    alert('Error al actualizar el grupo');
+                });
+            });
+        }
+    }
+
+    function deleteGroup(grupoId) {
+        if (confirm('¿Eliminar este grupo?')) {
+            fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=deleteGroup&id=' + grupoId).then(function(resp){
+                return resp.json();
+            }).then(function(data){
+                if (data.success) {
+                    loadMessages();
+                } else {
+                    alert('Error: ' + (data.error || 'No se pudo eliminar el grupo'));
+                }
+            }).catch(function(err){
+                console.error(err);
+                alert('Error al eliminar el grupo');
+            });
+        }
+    }
+
+    // Variable global para controlar el polling
+    let pollingInterval = null;
+    let lastMessageCount = 0;
+
+    function startPolling() {
+        stopPolling();
+        
+        pollingInterval = setInterval(function(){
+            const chatType = document.getElementById('chatType').value;
+            const chatId = document.getElementById('chatId').value;
+            const chatKey = document.getElementById('chatKey').value;
+            
+            if (chatType === 'group' && chatId) {
+                fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=group&id=' + chatId).then(function(resp){
+                    return resp.json();
+                }).then(function(data){
+                    if (data.success && data.mensajes) {
+                        if (data.mensajes.length !== lastMessageCount) {
+                            lastMessageCount = data.mensajes.length;
+                            renderChatMessages(data.mensajes, data.usuario_id);
+                        }
+                    }
+                }).catch(function(err){
+                    console.error('Error en polling:', err);
+                });
+            } else if (chatType === 'private' && chatKey) {
+                fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=private&chat_key=' + encodeURIComponent(chatKey)).then(function(resp){
+                    return resp.json();
+                }).then(function(data){
+                    if (data.success && data.mensajes) {
+                        if (data.mensajes.length !== lastMessageCount) {
+                            lastMessageCount = data.mensajes.length;
+                            renderChatMessages(data.mensajes, data.usuario_id);
+                        }
+                    }
+                }).catch(function(err){
+                    console.error('Error en polling:', err);
+                });
+            } else if (chatType === 'general') {
+                fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=messages').then(function(resp){
+                    return resp.json();
+                }).then(function(data){
+                    if (data.success && data.mensajes) {
+                        if (data.mensajes.length !== lastMessageCount) {
+                            lastMessageCount = data.mensajes.length;
+                            renderChatMessages(data.mensajes, data.usuario_id);
+                        }
+                    }
+                }).catch(function(err){
+                    console.error('Error en polling:', err);
+                });
+            }
+        }, 2000);
+    }
+
+    function stopPolling() {
+        if (pollingInterval) {
+            clearInterval(pollingInterval);
+            pollingInterval = null;
+        }
+    }
+
+    function setChatComposerEnabled(enabled) {
+        const input = document.getElementById('chatInput');
+        const sendBtn = document.getElementById('chatSendBtn');
+        if (!input || !sendBtn) return;
+
+        input.disabled = !enabled;
+        sendBtn.disabled = !enabled;
+        input.placeholder = enabled ? 'Escribe un mensaje...' : 'Selecciona un chat para escribir...';
+    }
+
+    function loadGroupMessages(groupId) {
+        const chatFeed = document.getElementById('chatFeed');
+        if (!chatFeed) return;
+        
+        stopPolling();
+        lastMessageCount = 0;
+        
+        chatFeed.innerHTML = '<div style="text-align:center;color:#999;padding:2rem;">Cargando...</div>';
+        
+        fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=group&id=' + groupId).then(function(resp){
+            return resp.json();
+        }).then(function(data){
+            if (data.success) {
+                document.getElementById('chatTitle').textContent = data.grupo.nombre || 'Grupo';
+                document.getElementById('chatType').value = 'group';
+                document.getElementById('chatId').value = groupId;
+                document.getElementById('chatKey').value = '';
+                setChatComposerEnabled(true);
+                lastMessageCount = data.mensajes ? data.mensajes.length : 0;
+                renderChatMessages(data.mensajes, data.usuario_id);
+                startPolling();
+            } else {
+                chatFeed.innerHTML = '<div class="card" style="color:#c33;">Error al cargar mensajes.</div>';
+            }
+        }).catch(function(err){
+            console.error(err);
+            chatFeed.innerHTML = '<div class="card" style="color:#c33;">Error al cargar mensajes.</div>';
+        });
+    }
+
+    function loadPrivateMessages(chatKey) {
+        const chatFeed = document.getElementById('chatFeed');
+        if (!chatFeed) return;
+        
+        stopPolling();
+        lastMessageCount = 0;
+        
+        chatFeed.innerHTML = '<div style="text-align:center;color:#999;padding:2rem;">Cargando...</div>';
+        
+        fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=private&chat_key=' + encodeURIComponent(chatKey)).then(function(resp){
+            return resp.json();
+        }).then(function(data){
+            if (data.success) {
+                document.getElementById('chatTitle').textContent = data.partner_name || 'Chat privado';
+                document.getElementById('chatType').value = 'private';
+                document.getElementById('chatId').value = '0';
+                document.getElementById('chatKey').value = data.chat_key;
+                setChatComposerEnabled(true);
+                lastMessageCount = data.mensajes ? data.mensajes.length : 0;
+                renderChatMessages(data.mensajes, data.usuario_id);
+                startPolling();
+            } else {
+                chatFeed.innerHTML = '<div class="card" style="color:#c33;">Error al cargar mensajes.</div>';
+            }
+        }).catch(function(err){
+            console.error(err);
+            chatFeed.innerHTML = '<div class="card" style="color:#c33;">Error al cargar mensajes.</div>';
+        });
+    }
+
+    function renderChatMessages(mensajes, usuarioId) {
+        const chatFeed = document.getElementById('chatFeed');
+        let html = '';
+        
+        if (mensajes.length > 0) {
+            mensajes.forEach(function(m){
+                const isMe = m.usuario_id == usuarioId;
+                html += '<div style="display:flex;justify-content:'+(isMe ? 'flex-end' : 'flex-start')+';margin-bottom:0.5rem;">' +
+                        '<div style="max-width:70%;background:'+(isMe ? '#dcf8c6' : '#f1f0f0')+';padding:0.5rem;border-radius:6px;">' +
+                        '<strong style="font-size:0.85rem;">'+escapeHtml(m.usuario)+'</strong><br>' +
+                        escapeHtml(m.contenido).replace(/\n/g,'<br>') +
+                        '<br><small style="color:#999;font-size:0.75rem;">'+m.fecha_creacion+'</small></div></div>';
+            });
+        } else {
+            html = '<div style="text-align:center;color:#999;">No hay mensajes</div>';
+        }
+        
+        chatFeed.innerHTML = html;
+        chatFeed.scrollTop = chatFeed.scrollHeight;
+    }
+
+    function sendMessage() {
+        const input = document.getElementById('chatInput');
+        const contenido = input.value.trim();
+        if (!contenido) return;
+
+        const chatType = document.getElementById('chatType').value;
+        const chatId = document.getElementById('chatId').value;
+        const chatKey = document.getElementById('chatKey').value;
+
+        if (chatType !== 'group' && chatType !== 'private') {
+            alert('Selecciona un grupo o chat privado para enviar mensajes.');
+            return;
+        }
+
+        const fd = new FormData();
+        fd.append('contenido', contenido);
+        fd.append('chat_type', chatType);
+        fd.append('chat_id', chatId);
+        fd.append('chat_key', chatKey);
+
+        fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=send', { method: 'POST', body: fd }).then(function(resp){
+            return resp.json();
+        }).then(function(data){
+            if (data.success) {
+                input.value = '';
+                // Recargar mensajes
+                if (chatType === 'group') {
+                    loadGroupMessages(chatId);
+                } else if (chatType === 'private') {
+                    loadPrivateMessages(chatKey);
+                }
+            } else {
+                alert('Error: ' + (data.error || 'No se pudo enviar el mensaje'));
+            }
+        }).catch(function(err){
+            console.error(err);
+            alert('Error al enviar el mensaje');
+        });
+    }
+
+    // Form submit for creating publications
+    form.addEventListener('submit', function(e){
+        e.preventDefault();
+        const fd = new FormData();
+        fd.append('titulo', document.getElementById('home_titulo').value);
+        fd.append('contenido', document.getElementById('home_contenido').value);
+        fd.append('categoria', document.getElementById('home_categoria').value);
+        fetch('<?php echo BASE_URL; ?>?page=publicaciones', { method: 'POST', body: fd }).then(function(resp){
+            if (!resp.ok) throw new Error('Error al publicar');
+            const title = document.getElementById('home_titulo').value;
+            const content = document.getElementById('home_contenido').value;
+            const card = document.createElement('div');
+            card.className = 'card pub-item';
+            card.setAttribute('data-creator-id', currentUserId);
+            card.setAttribute('data-pub-id', '0');
+            const now = new Date().toISOString().slice(0,19).replace('T',' ');
+            card.innerHTML = '<div style="font-weight:600; margin-bottom:6px">'+escapeHtml(title)+'</div>' +
+                             '<div style="font-size:0.85rem;color:#555;margin-bottom:8px;"><strong>Por:</strong> '+escapeHtml(currentUser)+'</div>' +
+                             '<div style="color:#444; margin-bottom:8px">'+nl2br(escapeHtml(content))+'</div>' +
+                             '<div style="font-size:0.85rem;color:#666;margin-bottom:8px;">Publicado: '+now+'</div>' +
+                             '<div class="crud-actions"><a href="javascript:;" class="btn btn-secondary editBtn" data-pub-id="0" style="font-size:0.85rem;padding:0.4rem 0.8rem;">Editar</a>' +
+                             '<a href="javascript:;" class="btn deleteBtn" data-pub-id="0" style="background:#dc3545;color:#fff;font-size:0.85rem;padding:0.4rem 0.8rem;margin-left:0.5rem;">Eliminar</a></div>';
+            list.insertBefore(card, list.firstChild);
+            form.reset();
+            applyFilter();
+        }).catch(function(){ alert('No se pudo crear la publicación.'); });
+    });
+
+    // Filter "Propias"
+    filterPropias.addEventListener('click', function(){
+        filterMode = 'propias';
+        applyFilter();
+        filterPropias.className = 'btn btn-primary';
+        filterTodas.className = 'btn';
+    });
+
+    // Filter "Todas"
+    filterTodas.addEventListener('click', function(){
+        filterMode = 'todas';
+        applyFilter();
+        filterTodas.className = 'btn btn-primary';
+        filterPropias.className = 'btn';
+    });
+
+    // Edit modal: open and load data
+    const editModal = document.getElementById('editModal');
+    const editForm = document.getElementById('editForm');
+    document.addEventListener('click', function(e){
+        if (e.target.classList.contains('editBtn')) {
+            const pubId = e.target.getAttribute('data-pub-id');
+            fetch('<?php echo BASE_URL; ?>?page=publicaciones&action=editar&id=' + pubId).then(function(resp){
+                return resp.json();
+            }).then(function(data){
+                document.getElementById('editPubId').value = data.id;
+                document.getElementById('editTitulo').value = data.titulo;
+                document.getElementById('editCategoria').value = data.categoria;
+                document.getElementById('editContenido').value = data.contenido;
+                editModal.style.display = 'flex';
+            }).catch(function(){ alert('No se pudo cargar la publicación.'); });
+        }
+        if (e.target.classList.contains('deleteBtn')) {
+            if (confirm('¿Eliminar esta publicación?')) {
+                const pubId = e.target.getAttribute('data-pub-id');
+                fetch('<?php echo BASE_URL; ?>?page=publicaciones&action=eliminar&id=' + pubId, { method: 'GET' }).then(function(resp){
+                    return resp.json();
+                }).then(function(data){
+                    if (data.success) {
+                        document.querySelector('[data-pub-id="' + pubId + '"]').closest('.pub-item').remove();
+                        alert('Publicación eliminada.');
+                    } else {
+                        alert('Error al eliminar.');
+                    }
+                }).catch(function(){ alert('Error al eliminar.'); });
+            }
+        }
+    });
+
+    // Edit form submit
+    editForm.addEventListener('submit', function(e){
+        e.preventDefault();
+        const pubId = document.getElementById('editPubId').value;
+        const fd = new FormData();
+        fd.append('titulo', document.getElementById('editTitulo').value);
+        fd.append('contenido', document.getElementById('editContenido').value);
+        fd.append('categoria', document.getElementById('editCategoria').value);
+        fetch('<?php echo BASE_URL; ?>?page=publicaciones&action=editar&id=' + pubId, { method: 'POST', body: fd }).then(function(resp){
+            return resp.json();
+        }).then(function(data){
+            if (data.success) {
+                const card = document.querySelector('[data-pub-id="' + pubId + '"]').closest('.pub-item');
+                card.querySelector('div:first-child').textContent = document.getElementById('editTitulo').value;
+                editModal.style.display = 'none';
+                alert('Publicación actualizada.');
+            } else {
+                alert('Error: ' + (data.error || 'No se pudo actualizar'));
+            }
+        }).catch(function(){ alert('Error al actualizar.'); });
+    });
+
+    function applyFilter(){
+        document.querySelectorAll('.pub-item').forEach(function(el){
+            const creatorId = parseInt(el.getAttribute('data-creator-id'));
+            if (filterMode === 'propias') {
+                el.style.display = (creatorId === currentUserId) ? '' : 'none';
+            } else {
+                el.style.display = '';
+            }
+        });
+    }
+
+    // Apply default filter on load
+    applyFilter();
+
+    // ===== DOCUMENTOS SECTION =====
+    function parseJsonSafe(resp) {
+        return resp.text().then(function(text){
+            try {
+                return JSON.parse(text);
+            } catch (e) {
+                console.error('Respuesta no JSON:', text);
+                throw e;
+            }
+        });
+    }
+
+    function initRichEditor(toolbarId, editorId, hiddenId) {
+        const toolbar = document.getElementById(toolbarId);
+        const editor = document.getElementById(editorId);
+        const hidden = document.getElementById(hiddenId);
+        if (!toolbar || !editor || !hidden) return;
+
+        toolbar.querySelectorAll('.doc-toolbar-btn').forEach(function(btn){
+            btn.addEventListener('click', function(){
+                const cmd = this.getAttribute('data-cmd');
+                const value = this.getAttribute('data-value') || null;
+                editor.focus();
+                document.execCommand(cmd, false, value);
+                hidden.value = editor.innerHTML;
+            });
+        });
+
+        const fontSize = toolbar.querySelector('.doc-font-size');
+        if (fontSize) {
+            fontSize.addEventListener('change', function(){
+                editor.focus();
+                document.execCommand('fontSize', false, this.value || '3');
+                hidden.value = editor.innerHTML;
+            });
+        }
+
+        const colorInput = toolbar.querySelector('.doc-color');
+        if (colorInput) {
+            colorInput.addEventListener('input', function(){
+                editor.focus();
+                document.execCommand('foreColor', false, this.value || '#1f4e79');
+                hidden.value = editor.innerHTML;
+            });
+        }
+
+        const linkBtn = toolbar.querySelector('.doc-link-btn');
+        if (linkBtn) {
+            linkBtn.addEventListener('click', function(){
+                const raw = prompt('Ingresa la URL del enlace (ej: https://sitio.com):', 'https://');
+                if (!raw) return;
+                const url = raw.trim();
+                if (!/^https?:\/\//i.test(url)) {
+                    alert('La URL debe iniciar con http:// o https://');
+                    return;
+                }
+                editor.focus();
+                document.execCommand('createLink', false, url);
+                hidden.value = editor.innerHTML;
+            });
+        }
+
+        const unlinkBtn = toolbar.querySelector('.doc-unlink-btn');
+        if (unlinkBtn) {
+            unlinkBtn.addEventListener('click', function(){
+                editor.focus();
+                document.execCommand('unlink', false, null);
+                hidden.value = editor.innerHTML;
+            });
+        }
+
+        editor.addEventListener('input', function(){
+            hidden.value = editor.innerHTML;
+        });
+    }
+
+    initRichEditor('homeDocToolbar', 'home_doc_editor', 'home_doc_contenido_html');
+
+    (function initDocumentoVisibilityUI(){
+        const selectVis = document.getElementById('home_doc_visibilidad');
+        if (!selectVis) return;
+
+        // En rol empresa/colaborador solo se permite crear documentos de su empresa.
+        if (currentUserRole !== 'administrador') {
+            selectVis.value = 'empresa';
+            const workgroupOption = selectVis.querySelector('option[value="workgroup"]');
+            if (workgroupOption) {
+                workgroupOption.disabled = true;
+                workgroupOption.textContent = 'Workgroups (solo administradores)';
+            }
+        }
+    })();
+
+    function applyDocumentosFilter() {
+        const list = document.getElementById('homeDocumentosList');
+        if (!list) return;
+
+        const filtered = documentosCache.filter(function(d){
+            return (d.visibilidad || '') === docFilterMode;
+        });
+        renderDocumentos(filtered);
+
+        const btnEmpresa = document.getElementById('docFilterEmpresa');
+        const btnWorkgroup = document.getElementById('docFilterWorkgroup');
+        if (btnEmpresa && btnWorkgroup) {
+            if (docFilterMode === 'empresa') {
+                btnEmpresa.className = 'btn btn-primary';
+                btnWorkgroup.className = 'btn';
+            } else {
+                btnWorkgroup.className = 'btn btn-primary';
+                btnEmpresa.className = 'btn';
+            }
+        }
+    }
+
+    const docFilterEmpresa = document.getElementById('docFilterEmpresa');
+    const docFilterWorkgroup = document.getElementById('docFilterWorkgroup');
+    if (docFilterEmpresa) {
+        docFilterEmpresa.addEventListener('click', function(){
+            docFilterMode = 'empresa';
+            applyDocumentosFilter();
+        });
+    }
+    if (docFilterWorkgroup) {
+        docFilterWorkgroup.addEventListener('click', function(){
+            docFilterMode = 'workgroup';
+            applyDocumentosFilter();
+        });
+    }
+
+    function loadDocumentos() {
+        const list = document.getElementById('homeDocumentosList');
+        if (!list) return;
+
+        list.innerHTML = '<div class="card" style="text-align:center;color:#999;">Cargando documentos...</div>';
+        fetch('<?php echo BASE_URL; ?>?page=documentos&ajax=list&_ts=' + Date.now(), { cache: 'no-store' }).then(function(resp){
+            return parseJsonSafe(resp);
+        }).then(function(data){
+            if (data.success) {
+                documentosCache = data.documentos || [];
+                applyDocumentosFilter();
+            } else {
+                list.innerHTML = '<div class="card" style="color:#c33;">' + escapeHtml(data.error || 'Error al cargar documentos.') + '</div>';
+            }
+        }).catch(function(err){
+            console.error(err);
+            list.innerHTML = '<div class="card" style="color:#c33;">Error al cargar documentos.</div>';
+        });
+    }
+
+    function renderDocumentos(documentos) {
+        const list = document.getElementById('homeDocumentosList');
+        if (!list) return;
+
+        if (!documentos.length) {
+            list.innerHTML = '<div class="card">No hay documentos.</div>';
+            return;
+        }
+
+        let html = '';
+        documentos.forEach(function(d){
+            const visibilityLabel = (d.visibilidad === 'workgroup')
+                ? 'Workgroups'
+                : (currentUserRole === 'administrador' ? 'Empresa' : ('Empresa: ' + currentCompanyName));
+            html += '<div class="card doc-item" data-doc-id="' + (d.id || 0) + '" style="margin-top:1rem;">' +
+                '<div style="font-weight:600; margin-bottom:6px;">' + escapeHtml(d.nombre || '') + '</div>' +
+                '<div style="font-size:0.85rem;color:#555;margin-bottom:6px;"><strong>Area:</strong> ' + escapeHtml(d.area || '') + '</div>' +
+                '<div style="font-size:0.85rem;color:#555;margin-bottom:6px;"><strong>Fecha:</strong> ' + escapeHtml(d.fecha || '') + '</div>' +
+                '<div style="font-size:0.85rem;color:#555;margin-bottom:6px;"><strong>Visibilidad:</strong> ' + escapeHtml(visibilityLabel) + '</div>' +
+                '<div style="font-size:0.9rem;color:#444;margin-bottom:8px;">' + nl2br(escapeHtml(d.contenido_preview || 'Sin contenido')) + '</div>' +
+                '<div style="display:flex;gap:0.5rem;flex-wrap:wrap;">' +
+                '<a href="<?php echo BASE_URL; ?>?page=documentos&action=descargar&id=' + (d.id || 0) + '" target="_blank" class="btn btn-secondary" style="font-size:0.8rem;padding:0.35rem 0.7rem;">PDF</a>' +
+                (d.can_edit ? '<button type="button" class="btn btn-primary doc-edit-btn" data-doc-id="' + (d.id || 0) + '" style="font-size:0.8rem;padding:0.35rem 0.7rem;">Editar</button>' : '') +
+                (d.can_edit ? '<button type="button" class="btn doc-delete-btn" data-doc-id="' + (d.id || 0) + '" style="background:#dc3545;color:#fff;font-size:0.8rem;padding:0.35rem 0.7rem;">Eliminar</button>' : '') +
+                '</div>' +
+                '</div>';
+        });
+
+        list.innerHTML = html;
+    }
+
+    const homeDocumentoForm = document.getElementById('homeDocumentoForm');
+    if (homeDocumentoForm) {
+        homeDocumentoForm.addEventListener('submit', function(e){
+            e.preventDefault();
+            const fd = new FormData();
+            fd.append('nombre', document.getElementById('home_doc_nombre').value.trim());
+            fd.append('area', document.getElementById('home_doc_area').value.trim());
+            fd.append('fecha', document.getElementById('home_doc_fecha').value.trim());
+            fd.append('visibilidad', document.getElementById('home_doc_visibilidad').value);
+            fd.append('contenido_html', document.getElementById('home_doc_contenido_html').value.trim());
+
+            fetch('<?php echo BASE_URL; ?>?page=documentos&ajax=create', { method: 'POST', body: fd }).then(function(resp){
+                return parseJsonSafe(resp);
+            }).then(function(data){
+                if (data.success) {
+                    homeDocumentoForm.reset();
+                    document.getElementById('home_doc_editor').innerHTML = '';
+                    document.getElementById('home_doc_contenido_html').value = '';
+                    loadDocumentos();
+                } else {
+                    alert('Error: ' + (data.error || 'No se pudo crear el documento'));
+                }
+            }).catch(function(err){
+                console.error(err);
+                alert('Error al crear el documento.');
+            });
+        });
+    }
+
+    function openEditDocumentoModal(doc) {
+        let modal = document.getElementById('docEditModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'docEditModal';
+            modal.style.cssText = 'display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:3000;justify-content:center;align-items:center;';
+            modal.innerHTML = '<div class="card" style="width:90%;max-width:760px;max-height:90vh;overflow-y:auto;">' +
+                '<h3>Editar Documento</h3>' +
+                '<form id="docEditForm">' +
+                '<input type="hidden" id="doc_edit_id">' +
+                '<div class="form-group"><input type="text" id="doc_edit_nombre" placeholder="Nombre del documento" required></div>' +
+                '<div class="form-group"><input type="text" id="doc_edit_area" placeholder="Area" required></div>' +
+                '<div class="form-group"><input type="date" id="doc_edit_fecha" required></div>' +
+                '<div class="form-group"><label>Visibilidad</label><select id="doc_edit_visibilidad" style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;">' +
+                '<option value="empresa">Empresa: ' + escapeHtml(currentCompanyName) + '</option>' +
+                '<option value="workgroup">Workgroups (todas las empresas)</option>' +
+                '</select></div>' +
+                '<div class="form-group"><label>Contenido enriquecido</label>' +
+                '<div id="docEditToolbar" style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.5rem;">' +
+                '<button type="button" class="btn doc-toolbar-btn" data-cmd="bold"><strong>B</strong></button>' +
+                '<button type="button" class="btn doc-toolbar-btn" data-cmd="italic"><em>I</em></button>' +
+                '<button type="button" class="btn doc-toolbar-btn" data-cmd="underline"><u>U</u></button>' +
+                '<button type="button" class="btn doc-toolbar-btn" data-cmd="insertUnorderedList">Lista</button>' +
+                '<button type="button" class="btn doc-toolbar-btn" data-cmd="insertOrderedList">Numerada</button>' +
+                '<button type="button" class="btn doc-toolbar-btn" data-cmd="formatBlock" data-value="h2">Titulo</button>' +
+                '<button type="button" class="btn doc-toolbar-btn" data-cmd="formatBlock" data-value="p">Parrafo</button>' +
+                '<button type="button" class="btn doc-toolbar-btn" data-cmd="justifyLeft">Izq</button>' +
+                '<button type="button" class="btn doc-toolbar-btn" data-cmd="justifyCenter">Centro</button>' +
+                '<button type="button" class="btn doc-toolbar-btn" data-cmd="justifyRight">Der</button>' +
+                '<select class="doc-font-size" style="padding:0.25rem;border:1px solid #ccc;border-radius:4px;">' +
+                '<option value="3">Tamano</option>' +
+                '<option value="1">10px</option>' +
+                '<option value="2">13px</option>' +
+                '<option value="3">16px</option>' +
+                '<option value="4">18px</option>' +
+                '<option value="5">24px</option>' +
+                '</select>' +
+                '<input type="color" class="doc-color" value="#1f4e79" title="Color de texto" style="width:34px;height:34px;border:1px solid #ccc;border-radius:4px;padding:0;">' +
+                '<button type="button" class="btn doc-link-btn">Enlace</button>' +
+                '<button type="button" class="btn doc-unlink-btn">Quitar enlace</button>' +
+                '</div>' +
+                '<div id="doc_edit_editor" contenteditable="true" style="min-height:180px;border:1px solid #ccc;border-radius:6px;padding:0.75rem;background:#fff;"></div>' +
+                '<textarea id="doc_edit_contenido_html" style="display:none;"></textarea>' +
+                '</div>' +
+                '<div style="display:flex;gap:0.5rem;justify-content:flex-end;">' +
+                '<button type="button" id="docEditCancel" class="btn btn-secondary">Cancelar</button>' +
+                '<button type="submit" class="btn btn-primary">Guardar cambios</button>' +
+                '</div>' +
+                '</form>' +
+                '</div>';
+            document.body.appendChild(modal);
+
+            initRichEditor('docEditToolbar', 'doc_edit_editor', 'doc_edit_contenido_html');
+
+            modal.addEventListener('click', function(ev){
+                if (ev.target === modal) {
+                    modal.style.display = 'none';
+                }
+            });
+
+            document.getElementById('docEditCancel').addEventListener('click', function(){
+                modal.style.display = 'none';
+            });
+
+            document.getElementById('docEditForm').addEventListener('submit', function(ev){
+                ev.preventDefault();
+                const id = document.getElementById('doc_edit_id').value;
+                const fd = new FormData();
+                fd.append('nombre', document.getElementById('doc_edit_nombre').value.trim());
+                fd.append('area', document.getElementById('doc_edit_area').value.trim());
+                fd.append('fecha', document.getElementById('doc_edit_fecha').value.trim());
+                fd.append('visibilidad', document.getElementById('doc_edit_visibilidad').value);
+                fd.append('contenido_html', document.getElementById('doc_edit_contenido_html').value.trim());
+
+                fetch('<?php echo BASE_URL; ?>?page=documentos&ajax=update&id=' + encodeURIComponent(id), { method: 'POST', body: fd }).then(function(resp){
+                    return parseJsonSafe(resp);
+                }).then(function(data){
+                    if (data.success) {
+                        modal.style.display = 'none';
+                        loadDocumentos();
+                    } else {
+                        alert('Error: ' + (data.error || 'No se pudo actualizar el documento'));
+                    }
+                }).catch(function(err){
+                    console.error(err);
+                    alert('Error al actualizar el documento.');
+                });
+            });
+        }
+
+        document.getElementById('doc_edit_id').value = doc.id || '';
+        document.getElementById('doc_edit_nombre').value = doc.nombre || '';
+        document.getElementById('doc_edit_area').value = doc.area || '';
+        document.getElementById('doc_edit_fecha').value = doc.fecha || '';
+        document.getElementById('doc_edit_visibilidad').value = doc.visibilidad || 'empresa';
+        document.getElementById('doc_edit_editor').innerHTML = doc.contenido_html || '';
+        document.getElementById('doc_edit_contenido_html').value = doc.contenido_html || '';
+        modal.style.display = 'flex';
+    }
+
+    document.addEventListener('click', function(e){
+        const editBtn = e.target.closest('.doc-edit-btn');
+        if (editBtn) {
+            const docId = editBtn.getAttribute('data-doc-id');
+            fetch('<?php echo BASE_URL; ?>?page=documentos&ajax=get&id=' + encodeURIComponent(docId) + '&_ts=' + Date.now(), { cache: 'no-store' }).then(function(resp){
+                return parseJsonSafe(resp);
+            }).then(function(data){
+                if (data.success && data.documento) {
+                    openEditDocumentoModal(data.documento);
+                } else {
+                    alert('Error: ' + (data.error || 'No se pudo cargar el documento'));
+                }
+            }).catch(function(err){
+                console.error(err);
+                alert('Error al cargar el documento.');
+            });
+        }
+
+        const deleteBtn = e.target.closest('.doc-delete-btn');
+        if (deleteBtn) {
+            const docId = deleteBtn.getAttribute('data-doc-id');
+            if (!confirm('¿Eliminar este documento?')) return;
+
+            fetch('<?php echo BASE_URL; ?>?page=documentos&ajax=delete&id=' + encodeURIComponent(docId) + '&_ts=' + Date.now(), {
+                method: 'POST',
+                cache: 'no-store',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            }).then(function(resp){
+                return parseJsonSafe(resp);
+            }).then(function(data){
+                if (data.success) {
+                    const card = document.querySelector('.doc-item[data-doc-id="' + docId + '"]');
+                    if (card) {
+                        card.remove();
+                    }
+                    const stillItems = document.querySelectorAll('.doc-item');
+                    if (!stillItems.length) {
+                        const list = document.getElementById('homeDocumentosList');
+                        if (list) list.innerHTML = '<div class="card">No hay documentos.</div>';
+                    }
+                    // Refresca desde backend para sincronizar estado final.
+                    loadDocumentos();
+                } else {
+                    alert('Error: ' + (data.error || 'No se pudo eliminar el documento'));
+                }
+            }).catch(function(err){
+                console.error(err);
+                alert('Error al eliminar el documento.');
+            });
+        }
+    });
+
+    // ===== EVENTOS SECTION =====
+    function loadEventos() {
+        const eventosList = document.getElementById('homeEventosList');
+        eventosList.innerHTML = '<div class="card" style="text-align:center;color:#999;">Cargando eventos...</div>';
+        
+        fetch('<?php echo BASE_URL; ?>?page=eventos&ajax=list').then(function(resp){
+            return resp.json();
+        }).then(function(data){
+            if (data.success && data.eventos) {
+                renderEventos(data.eventos);
+            } else {
+                eventosList.innerHTML = '<div class="card">No hay eventos.</div>';
+            }
+        }).catch(function(err){
+            console.error(err);
+            eventosList.innerHTML = '<div class="card" style="color:#c33;">Error al cargar eventos.</div>';
+        });
+    }
+
+    function renderEventos(eventos) {
+        const eventosList = document.getElementById('homeEventosList');
+        let html = '';
+        
+        if (eventos.length > 0) {
+            eventos.forEach(function(e){
+                html += '<div class="card evento-item" data-creator-id="'+(e.creado_por_id||0)+'" data-evento-id="'+(e.id||0)+'" style="margin-top:1rem;">' +
+                        '<div style="font-weight:600; margin-bottom:6px;">'+escapeHtml(e.nombre)+'</div>' +
+                        '<div style="font-size:0.85rem;color:#555;margin-bottom:8px;"><strong>Por:</strong> '+escapeHtml(e.creado_por_nombre||'Anónimo')+'</div>' +
+                        '<div style="color:#444; margin-bottom:8px;">'+nl2br(escapeHtml(e.descripcion))+'</div>' +
+                        '<div style="font-size:0.85rem;color:#666;margin-bottom:8px;"><strong>📅 Fecha:</strong> '+escapeHtml(e.fecha)+'</div>' +
+                        (e.ubicacion ? '<div style="font-size:0.85rem;color:#666;margin-bottom:8px;"><strong>📍 Ubicación:</strong> '+escapeHtml(e.ubicacion)+'</div>' : '') +
+                        '<div style="font-size:0.85rem;color:#999;">Creado: '+escapeHtml(e.fecha_creacion)+'</div>' +
+                        '<div class="evento-actions" style="display:'+(((e.creado_por_id||0) === currentUserId) ? 'block' : 'none')+';margin-top:1rem;">' +
+                        '<a href="javascript:;" class="btn btn-secondary editEventoBtn" data-evento-id="'+(e.id||0)+'" style="font-size:0.85rem;padding:0.4rem 0.8rem;">Editar</a>' +
+                        '<a href="javascript:;" class="btn deleteEventoBtn" data-evento-id="'+(e.id||0)+'" style="background:#dc3545;color:#fff;font-size:0.85rem;padding:0.4rem 0.8rem;margin-left:0.5rem;">Eliminar</a>' +
+                        '</div></div>';
+            });
+        } else {
+            html = '<div class="card">No hay eventos.</div>';
+        }
+        
+        eventosList.innerHTML = html;
+    }
+
+    // Form submit for creating eventos
+    const eventoForm = document.getElementById('homeEventoForm');
+    if (eventoForm) {
+        eventoForm.addEventListener('submit', function(e){
+            e.preventDefault();
+            const fd = new FormData();
+            fd.append('nombre', document.getElementById('home_evento_nombre').value);
+            fd.append('descripcion', document.getElementById('home_evento_descripcion').value);
+            fd.append('fecha', document.getElementById('home_evento_fecha').value);
+            fd.append('ubicacion', document.getElementById('home_evento_ubicacion').value);
+            
+            fetch('<?php echo BASE_URL; ?>?page=eventos', { method: 'POST', body: fd }).then(function(resp){
+                if (!resp.ok) throw new Error('Error al crear evento');
+                return resp.json();
+            }).then(function(data){
+                if (data.success) {
+                    eventoForm.reset();
+                    loadEventos();
+                } else {
+                    alert('Error: ' + (data.error || 'No se pudo crear el evento'));
+                }
+            }).catch(function(err){
+                console.error(err);
+                alert('Error al crear el evento.');
+            });
+        });
+    }
+
+    // Edit evento modal
+    const editEventoModal = document.createElement('div');
+    editEventoModal.id = 'editEventoModal';
+    editEventoModal.style.cssText = 'display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;justify-content:center;align-items:center;';
+    editEventoModal.innerHTML = '<div class="card" style="max-width:600px;width:90%;max-height:80vh;overflow-y:auto;">' +
+        '<h3>Editar Evento</h3>' +
+        '<form id="editEventoForm">' +
+        '<input type="hidden" id="editEventoId" name="evento_id">' +
+        '<div class="form-group"><label>Nombre</label><input type="text" id="editEventoNombre" name="nombre" required></div>' +
+        '<div class="form-group"><label>Descripción</label><textarea id="editEventoDescripcion" name="descripcion" rows="4" required></textarea></div>' +
+        '<div class="form-group"><label>Fecha</label><input type="datetime-local" id="editEventoFecha" name="fecha" required></div>' +
+        '<div class="form-group"><label>Ubicación</label><input type="text" id="editEventoUbicacion" name="ubicacion"></div>' +
+        '<button type="submit" class="btn btn-primary">Guardar</button>' +
+        '<button type="button" class="btn btn-secondary" style="margin-left:0.5rem;">Cancelar</button>' +
+        '</form></div>';
+    document.body.appendChild(editEventoModal);
+    
+    const editEventoForm = document.getElementById('editEventoForm');
+    const editEventoCancel = editEventoModal.querySelector('button[type="button"]');
+    editEventoCancel.addEventListener('click', function(){
+        editEventoModal.style.display = 'none';
+    });
+
+    // Edit evento handler
+    document.addEventListener('click', function(e){
+        if (e.target.classList.contains('editEventoBtn')) {
+            const eventoId = e.target.getAttribute('data-evento-id');
+            fetch('<?php echo BASE_URL; ?>?page=eventos&ajax=obtener&id=' + eventoId).then(function(resp){
+                return resp.json();
+            }).then(function(data){
+                if (data.success) {
+                    document.getElementById('editEventoId').value = data.evento.id;
+                    document.getElementById('editEventoNombre').value = data.evento.nombre;
+                    document.getElementById('editEventoDescripcion').value = data.evento.descripcion;
+                    document.getElementById('editEventoFecha').value = data.evento.fecha.replace(' ','T');
+                    document.getElementById('editEventoUbicacion').value = data.evento.ubicacion||'';
+                    editEventoModal.style.display = 'flex';
+                } else {
+                    alert('Error al cargar el evento.');
+                }
+            }).catch(function(err){
+                console.error(err);
+                alert('Error al cargar el evento.');
+            });
+        }
+        if (e.target.classList.contains('deleteEventoBtn')) {
+            if (confirm('¿Eliminar este evento?')) {
+                const eventoId = e.target.getAttribute('data-evento-id');
+                fetch('<?php echo BASE_URL; ?>?page=eventos&action=eliminar&id=' + eventoId, { method: 'GET' }).then(function(resp){
+                    return resp.json();
+                }).then(function(data){
+                    if (data.success) {
+                        document.querySelector('[data-evento-id="' + eventoId + '"]').closest('.evento-item').remove();
+                        alert('Evento eliminado.');
+                    } else {
+                        alert('Error al eliminar.');
+                    }
+                }).catch(function(err){
+                    console.error(err);
+                    alert('Error al eliminar.');
+                });
+            }
+        }
+    });
+
+    editEventoForm.addEventListener('submit', function(e){
+        e.preventDefault();
+        const eventoId = document.getElementById('editEventoId').value;
+        const fd = new FormData();
+        fd.append('nombre', document.getElementById('editEventoNombre').value);
+        fd.append('descripcion', document.getElementById('editEventoDescripcion').value);
+        fd.append('fecha', document.getElementById('editEventoFecha').value);
+        fd.append('ubicacion', document.getElementById('editEventoUbicacion').value);
+        
+        fetch('<?php echo BASE_URL; ?>?page=eventos&action=editar&id=' + eventoId, { method: 'POST', body: fd }).then(function(resp){
+            return resp.json();
+        }).then(function(data){
+            if (data.success) {
+                editEventoModal.style.display = 'none';
+                loadEventos();
+                alert('Evento actualizado.');
+            } else {
+                alert('Error: ' + (data.error || 'No se pudo actualizar el evento'));
+            }
+        }).catch(function(err){
+            console.error(err);
+            alert('Error al actualizar.');
+        });
+    });
+    // ===== FIN EVENTOS SECTION =====
+
+    function escapeHtml(s){ return String(s).replace(/[&<>\"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[m]; }); }
+    function escapeAttr(s){ return String(s).replace(/"/g, '&quot;'); }
+    function nl2br(s){ return s.replace(/\n/g,'<br>'); }
+})();
+</script>

@@ -1,4 +1,4 @@
-<?php include '../app/views/layouts/header.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/header.php'; ?>
 
 <h2><?php echo isset($departamento['id']) ? 'Editar Departamento' : 'Crear Departamento'; ?></h2>
 
@@ -24,4 +24,4 @@
     </form>
 </div>
 
-<?php include '../app/views/layouts/footer.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/footer.php'; ?>

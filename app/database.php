@@ -11,6 +11,20 @@ function ensure_column($conn, $table, $column, $definition) {
     }
 }
 
+// Retorna true si la tabla no tiene registros.
+function is_table_empty($conn, $table) {
+    $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', (string) $table);
+    if ($safeTable === '') {
+        return true;
+    }
+    $res = $conn->query("SELECT COUNT(*) as total FROM `$safeTable`");
+    if (!$res) {
+        return true;
+    }
+    $row = $res->fetch_assoc();
+    return ((int) ($row['total'] ?? 0)) === 0;
+}
+
 // Retorna una conexión compartida a MySQL.
 function get_db_connection() {
     static $conn = null;
@@ -79,17 +93,23 @@ function ensure_schema() {
         empresa_id INT DEFAULT 1,
         fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
+    ensure_column($conn, 'empleados', 'correo', 'VARCHAR(150) DEFAULT NULL');
+    ensure_column($conn, 'empleados', 'usuario_id', 'INT DEFAULT NULL');
 
     // Tabla de eventos.
     $conn->query("CREATE TABLE IF NOT EXISTS eventos (
         id INT AUTO_INCREMENT PRIMARY KEY,
-        titulo VARCHAR(200) NOT NULL,
+        nombre VARCHAR(200) NOT NULL,
         descripcion TEXT,
-        fecha DATE NOT NULL,
-        ubicacion VARCHAR(200) NOT NULL,
+        fecha DATETIME NOT NULL,
+        ubicacion VARCHAR(200),
         empresa_id INT DEFAULT 1,
+        creado_por_id INT DEFAULT NULL,
+        creado_por_nombre VARCHAR(150) DEFAULT NULL,
         fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
+    ensure_column($conn, 'eventos', 'creado_por_id', 'INT DEFAULT NULL');
+    ensure_column($conn, 'eventos', 'creado_por_nombre', "VARCHAR(150) DEFAULT NULL");
 
     // Tabla de documentos.
     $conn->query("CREATE TABLE IF NOT EXISTS documentos (
@@ -97,24 +117,95 @@ function ensure_schema() {
         nombre VARCHAR(200) NOT NULL,
         area VARCHAR(150) NOT NULL,
         fecha VARCHAR(50) NOT NULL,
+        contenido_html TEXT DEFAULT NULL,
+        visibilidad VARCHAR(50) NOT NULL DEFAULT 'workgroup',
         empresa_id INT DEFAULT 1,
+        creado_por_id INT DEFAULT NULL,
+        creado_por_nombre VARCHAR(150) DEFAULT NULL,
+        ruta_archivo VARCHAR(255) DEFAULT NULL,
         fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
 
     ensure_column($conn, 'documentos', 'fecha', "VARCHAR(50) NOT NULL DEFAULT ''");
+    ensure_column($conn, 'documentos', 'contenido_html', 'TEXT DEFAULT NULL');
+    ensure_column($conn, 'documentos', 'visibilidad', "VARCHAR(50) NOT NULL DEFAULT 'workgroup'");
     ensure_column($conn, 'documentos', 'ruta_archivo', 'VARCHAR(255) DEFAULT NULL');
+    ensure_column($conn, 'documentos', 'creado_por_id', 'INT DEFAULT NULL');
+    ensure_column($conn, 'documentos', 'creado_por_nombre', "VARCHAR(150) DEFAULT NULL");
+
+    // Tabla de planes comerciales.
+    $conn->query("CREATE TABLE IF NOT EXISTS planes (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        nombre VARCHAR(150) NOT NULL,
+        precio VARCHAR(100) NOT NULL,
+        colaboradores VARCHAR(200) NOT NULL,
+        caracteristicas TEXT NOT NULL,
+        cta_texto VARCHAR(150) NOT NULL DEFAULT 'Contactar Ventas',
+        cta_url VARCHAR(500) NOT NULL,
+        destacado TINYINT(1) NOT NULL DEFAULT 0,
+        orden INT NOT NULL DEFAULT 0,
+        activo TINYINT(1) NOT NULL DEFAULT 1,
+        fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )");
+
+    ensure_column($conn, 'planes', 'cta_texto', "VARCHAR(150) NOT NULL DEFAULT 'Contactar Ventas'");
+    ensure_column($conn, 'planes', 'destacado', 'TINYINT(1) NOT NULL DEFAULT 0');
+    ensure_column($conn, 'planes', 'orden', 'INT NOT NULL DEFAULT 0');
+    ensure_column($conn, 'planes', 'activo', 'TINYINT(1) NOT NULL DEFAULT 1');
 
     // Tabla de mensajes para el chat interno.
     $conn->query("CREATE TABLE IF NOT EXISTS mensajes (
         id INT AUTO_INCREMENT PRIMARY KEY,
         usuario VARCHAR(150) NOT NULL,
+        usuario_id INT DEFAULT NULL,
         contenido TEXT NOT NULL,
         canal VARCHAR(100) NOT NULL DEFAULT 'General',
+        chat_type VARCHAR(50) NOT NULL DEFAULT 'general',
+        chat_id INT DEFAULT NULL,
+        destinatario_id INT DEFAULT NULL,
+        chat_key VARCHAR(255) DEFAULT NULL,
         fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
 
     ensure_column($conn, 'mensajes', 'usuario', "VARCHAR(150) NOT NULL DEFAULT 'Usuario'");
     ensure_column($conn, 'mensajes', 'usuario_id', 'INT DEFAULT NULL');
+    ensure_column($conn, 'mensajes', 'chat_type', "VARCHAR(50) NOT NULL DEFAULT 'general'");
+    ensure_column($conn, 'mensajes', 'chat_id', 'INT DEFAULT NULL');
+    ensure_column($conn, 'mensajes', 'destinatario_id', 'INT DEFAULT NULL');
+    ensure_column($conn, 'mensajes', 'chat_key', 'VARCHAR(255) DEFAULT NULL');
+
+    // Tabla de grupos de chat.
+    $conn->query("CREATE TABLE IF NOT EXISTS grupos (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        nombre VARCHAR(150) NOT NULL,
+        descripcion TEXT DEFAULT NULL,
+        creado_por_id INT DEFAULT NULL,
+        creado_por_nombre VARCHAR(150) DEFAULT NULL,
+        fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )");
+
+    // Tabla de miembros de grupos.
+    $conn->query("CREATE TABLE IF NOT EXISTS grupo_miembros (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        grupo_id INT NOT NULL,
+        usuario_id INT NOT NULL
+    )");
+
+    // Tabla de solicitudes/tickets.
+    $conn->query("CREATE TABLE IF NOT EXISTS solicitudes (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        origen_id INT NOT NULL,
+        origen_nombre VARCHAR(150) NOT NULL,
+        origen_rol VARCHAR(50) NOT NULL,
+        destino_id INT DEFAULT NULL,
+        destino_nombre VARCHAR(150) DEFAULT NULL,
+        destino_rol VARCHAR(50) DEFAULT NULL,
+        asunto VARCHAR(200) NOT NULL,
+        descripcion TEXT NOT NULL,
+        estado VARCHAR(50) NOT NULL DEFAULT 'Pendiente',
+        fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )");
+    $conn->query("ALTER TABLE solicitudes MODIFY estado VARCHAR(50) NOT NULL DEFAULT 'Pendiente'");
 
     // Tabla de departamentos.
     $conn->query("CREATE TABLE IF NOT EXISTS departamentos (
@@ -133,11 +224,26 @@ function ensure_schema() {
         contenido TEXT NOT NULL,
         categoria VARCHAR(100) DEFAULT 'General',
         empresa_id INT DEFAULT 1,
+        creado_por_id INT DEFAULT NULL,
+        creado_por_nombre VARCHAR(150) DEFAULT NULL,
         fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )");
 
+    ensure_column($conn, 'publicaciones', 'creado_por_id', 'INT DEFAULT NULL');
+    ensure_column($conn, 'publicaciones', 'creado_por_nombre', "VARCHAR(150) DEFAULT NULL");
+
     ensure_column($conn, 'usuarios', 'tema', "VARCHAR(50) NOT NULL DEFAULT 'claro'");
     ensure_column($conn, 'usuarios', 'notificaciones', 'TINYINT(1) NOT NULL DEFAULT 1');
+
+    // Tabla de actividades para auditoría y feed de actividad reciente.
+    $conn->query("CREATE TABLE IF NOT EXISTS actividades (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        usuario_id INT DEFAULT NULL,
+        usuario_nombre VARCHAR(150) DEFAULT NULL,
+        accion VARCHAR(150) NOT NULL,
+        detalle TEXT,
+        fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )");
 
     // Crea usuarios de ejemplo si todavía no existen.
     $adminPassword = password_hash('admin123', PASSWORD_DEFAULT);
@@ -149,20 +255,28 @@ function ensure_schema() {
         (2, 'Nova Labs', 'Empresa Demo', 'empresa@novalabs.com', '$empresaPassword', 'empresa', 'intermedio', 'activo'),
         (3, 'WorkGroups', 'Colaborador Demo', 'colaborador@workgroups.com', '$colabPassword', 'colaborador', 'inicio', 'activo')");
 
-    $conn->query("INSERT IGNORE INTO empleados (id, nombre, departamento, rol, estado, empresa_id) VALUES
-        (1, 'Ana López', 'Marketing', 'Administrador', 'Activo', 1),
-        (2, 'Carlos Ramírez', 'TI', 'Empleado', 'Activo', 1),
-        (3, 'Laura Gómez', 'RRHH', 'Empleado', 'Activo', 1)");
+    if (is_table_empty($conn, 'empleados')) {
+        $conn->query("INSERT INTO empleados (id, nombre, departamento, rol, estado, empresa_id) VALUES
+            (1, 'Ana López', 'Marketing', 'Administrador', 'Activo', 1),
+            (2, 'Carlos Ramírez', 'TI', 'Empleado', 'Activo', 1),
+            (3, 'Laura Gómez', 'RRHH', 'Empleado', 'Activo', 1)");
+    }
 
-    $conn->query("INSERT IGNORE INTO eventos (id, titulo, descripcion, fecha, ubicacion, empresa_id) VALUES
-        (1, 'Capacitación de Seguridad', 'Capacitación obligatoria', '2026-06-15', 'Sala Principal', 1),
-        (2, 'Integración Empresarial', 'Evento de integración', '2026-06-22', 'Zona Social', 1)");
+    $conn->query("INSERT IGNORE INTO eventos (id, nombre, descripcion, fecha, ubicacion, empresa_id, creado_por_id, creado_por_nombre) VALUES
+        (1, 'Capacitación de Seguridad', 'Capacitación obligatoria', '2026-06-15 10:00:00', 'Sala Principal', 1, 1, 'Admin Demo'),
+        (2, 'Integración Empresarial', 'Evento de integración', '2026-06-22 15:00:00', 'Zona Social', 1, 1, 'Admin Demo')");
 
-    $conn->query("INSERT IGNORE INTO documentos (id, nombre, area, fecha, empresa_id) VALUES
-        (1, 'Manual de convivencia.pdf', 'Recursos Humanos', '2026-05-12', 1),
-        (2, 'Políticas TI.pdf', 'Tecnología', '2026-05-18', 1)");
+    $conn->query("INSERT IGNORE INTO documentos (id, nombre, area, fecha, empresa_id, creado_por_id, creado_por_nombre, ruta_archivo) VALUES
+        (1, 'Manual de convivencia.pdf', 'Recursos Humanos', '2026-05-12', 1, 2, 'Empresa Demo', NULL),
+        (2, 'Políticas TI.pdf', 'Tecnología', '2026-05-18', 1, 1, 'Admin Demo', NULL)");
 
-    $conn->query("INSERT IGNORE INTO mensajes (id, usuario, contenido, canal) VALUES
-        (1, 'Juan Pérez', '¿Quién asistirá a la capacitación de mañana?', 'General'),
-        (2, 'Andrea Ruiz', 'Yo asistiré de forma virtual.', 'General')");
+    $conn->query("INSERT IGNORE INTO mensajes (id, usuario, usuario_id, contenido, canal, chat_type, chat_id) VALUES
+        (1, 'Juan Pérez', 3, '¿Quién asistirá a la capacitación de mañana?', 'General', 'general', NULL),
+        (2, 'Andrea Ruiz', 3, 'Yo asistiré de forma virtual.', 'General', 'general', NULL)");
+
+    $conn->query("INSERT IGNORE INTO planes (id, nombre, precio, colaboradores, caracteristicas, cta_texto, cta_url, destacado, orden, activo) VALUES
+        (1, 'Inicio', '$49.000', '5 - 20 colaboradores', 'Gestión básica de empleados\nHasta 100 documentos\nMensajería interna\nEventos ilimitados', 'Contactar Ventas', 'https://wa.me/573127266929?text=Hola,%20estoy%20interesado%20en%20el%20plan%20Inicio', 0, 1, 1),
+        (2, 'Intermedio', '$149.000', '21 - 100 colaboradores', 'Gestión avanzada de empleados\nHasta 500 documentos\nCanales de mensajería\nAnalytics básico\nSoporte por email', 'Contactar Ventas', 'https://wa.me/573127266929?text=Hola,%20estoy%20interesado%20en%20el%20plan%20Intermedio', 0, 2, 1),
+        (3, 'Avanzado', '$499.000', '101 - 1000 colaboradores', 'Gestión completa de empleados\nAlmacenamiento ilimitado\nTodos los canales de comunicación\nAnalytics avanzado\nSoporte prioritario\nIntegraciones personalizadas', 'Contactar Ventas', 'https://wa.me/573127266929?text=Hola,%20estoy%20interesado%20en%20el%20plan%20Avanzado', 0, 3, 1),
+        (4, 'Personalizado', 'Contactar', 'Más de 1000 colaboradores', 'Solución completamente personalizada\nSoporte 24/7 dedicado\nImplementación y capacitación\nSLA personalizado', 'Contactar Ventas', 'https://wa.me/573127266929?text=Hola,%20estoy%20interesado%20en%20un%20plan%20Personalizado', 1, 4, 1)");
 }

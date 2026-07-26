@@ -9,7 +9,7 @@ class AuthController {
             $password = trim($_POST['password'] ?? '');
 
             $conn = get_db_connection();
-            $stmt = $conn->prepare('SELECT id, nombre_empresa, nombre_completo, correo, password, rol, plan, estado FROM usuarios WHERE correo = ? LIMIT 1');
+            $stmt = $conn->prepare('SELECT id, nombre_empresa, nombre_completo, correo, password, rol, plan, estado, tema, empresa_id FROM usuarios WHERE correo = ? LIMIT 1');
             $stmt->bind_param('s', $email);
             $stmt->execute();
             $result = $stmt->get_result();
@@ -19,15 +19,19 @@ class AuthController {
             if ($user && password_verify($password, $user['password'])) {
                 $_SESSION['usuario_id'] = (int) $user['id'];
                 $_SESSION['usuario_nombre'] = $user['nombre_completo'];
+                $_SESSION['nombre_empresa'] = $user['nombre_empresa'] ?? 'Empresa';
                 $_SESSION['usuario_rol'] = $user['rol'];
-                header('Location: ' . BASE_URL . '?page=dashboard');
+                $_SESSION['empresa_id'] = $user['empresa_id'] ?? null;
+                // Persistir tema en sesión para evitar consultas repetidas.
+                $_SESSION['tema'] = $user['tema'] ?? 'claro';
+                header('Location: ' . BASE_URL . '?page=inicio');
                 exit;
             }
 
             $error = 'Credenciales inválidas';
         }
 
-        require_once '../app/views/auth/login.php';
+        require_once __DIR__ . '/../views/auth/login.php';
     }
 
     public function register() {
@@ -72,7 +76,7 @@ class AuthController {
             }
         }
 
-        require_once '../app/views/auth/register.php';
+        require_once __DIR__ . '/../views/auth/register.php';
     }
 
     public function logout() {

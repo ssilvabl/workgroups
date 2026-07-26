@@ -1,4 +1,4 @@
-<?php include '../app/views/layouts/header.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/header.php'; ?>
 
 <div style="max-width: 600px; margin: 2rem auto;">
     <div class="card">
@@ -29,9 +29,9 @@
         </form>
         
         <p style="text-align: center; margin-top: 1.5rem;">
-            ¿No tienes cuenta? <a href="<?php echo BASE_URL; ?>?page=register" style="color: #0055CC; text-decoration: none;">Registrarse</a>
+            Si aún no tienes acceso, pide a tu administrador que te cree un usuario.
         </p>
     </div>
 </div>
 
-<?php include '../app/views/layouts/footer.php'; ?>
+<?php require_once dirname(__DIR__) . '/layouts/footer.php'; ?>

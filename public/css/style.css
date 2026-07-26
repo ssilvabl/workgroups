@@ -15,6 +15,15 @@
     --danger-color: #DC3545;
 }
 
+/* Tema oscuro: redefine variables cuando body tiene la clase theme-dark */
+body.theme-dark {
+    --primary-color: #7aa3ff;
+    --secondary-color: #071428;
+    --light-bg: #0b0f14;
+    --text-color: #e6eef8;
+    --border-color: #223344;
+}
+
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
     background-color: var(--light-bg);
@@ -220,19 +229,33 @@ tbody tr:hover {
 .sidebar {
     background-color: var(--secondary-color);
     color: white;
-    padding: 2rem 0;
+    padding: 1rem 0 0;
     border-radius: 8px;
     min-height: 400px;
     position: sticky;
     top: 1rem;
     align-self: start;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.sidebar h3 {
+    padding: 1rem 1.5rem 1.25rem;
+    margin-bottom: 0.25rem;
 }
 
 .sidebar-item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 50px;
     padding: 1rem 1.5rem;
     border-bottom: 1px solid rgba(255,255,255,0.1);
     cursor: pointer;
     transition: background-color 0.3s;
+    color: white;
+    text-decoration: none;
 }
 
 .sidebar-item:hover,
@@ -240,10 +263,9 @@ tbody tr:hover {
     background-color: var(--primary-color);
 }
 
-.sidebar-item a {
-    color: white;
-    text-decoration: none;
+.sidebar-item span {
     display: block;
+    width: 100%;
 }
 
 /* Layout Dashboard */
@@ -436,4 +458,13 @@ footer {
     .grid {
         grid-template-columns: 1fr;
     }
+}
+
+/* Small improvements for feed and buttons */
+.post-form input[type="text"], .post-form textarea { width: 100%; }
+.post-form button { margin-top: 0.5rem; }
+
+@media (max-width: 600px) {
+    .btn { width: 100%; display: block; }
+    .sidebar { position: relative; top: 0; }
 }
