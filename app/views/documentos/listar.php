@@ -17,7 +17,7 @@
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($documentos as $documento): ?>
+            <?php foreach (($documentos ?? []) as $documento): ?>
                 <tr>
                     <td><?php echo htmlspecialchars($documento['nombre']); ?></td>
                     <td><?php echo htmlspecialchars($documento['area']); ?></td>
@@ -26,7 +26,10 @@
                     <td><?php echo htmlspecialchars(ucfirst($documento['visibilidad'] ?? 'workgroup')); ?></td>
                     <td>
                         <a href="<?php echo BASE_URL; ?>?page=documentos&action=editar&id=<?php echo (int)$documento['id']; ?>">Editar</a> |
-                        <a href="<?php echo BASE_URL; ?>?page=documentos&action=eliminar&id=<?php echo (int)$documento['id']; ?>" onclick="return confirm('¿Eliminar este documento?');">Eliminar</a> |
+                        <form method="POST" action="<?php echo BASE_URL; ?>?page=documentos&action=eliminar&id=<?php echo (int)$documento['id']; ?>" style="display:inline;" onsubmit="return confirm('¿Eliminar este documento?');">
+                            <?php echo csrf_field(); ?>
+                            <button type="submit" class="link-button" style="border:0;background:transparent;color:#0d6efd;padding:0;">Eliminar</button>
+                        </form> |
                         <a href="<?php echo BASE_URL; ?>?page=documentos&action=descargar&id=<?php echo (int)$documento['id']; ?>" target="_blank">Descargar</a>
                     </td>
                 </tr>

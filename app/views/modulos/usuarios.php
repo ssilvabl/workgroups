@@ -45,9 +45,18 @@
                             <td><?php echo htmlspecialchars($u['fecha_registro']); ?></td>
                             <td>
                                 <a class="btn btn-secondary" href="<?php echo BASE_URL; ?>?page=usuarios&action=editar&id=<?php echo $u['id']; ?>">Editar</a>
-                                <a class="btn" style="background:#f0ad4e;color:#000;margin-left:6px;" href="<?php echo BASE_URL; ?>?page=usuarios&action=toggle&id=<?php echo $u['id']; ?>"><?php echo ($u['estado'] === 'activo') ? 'Desactivar' : 'Activar'; ?></a>
-                                <a class="btn" style="background:#6c757d;color:#fff;margin-left:6px;" href="<?php echo BASE_URL; ?>?page=usuarios&action=reset&id=<?php echo $u['id']; ?>">Reset</a>
-                                <a class="btn" style="background:#dc3545;color:#fff;margin-left:6px;" href="<?php echo BASE_URL; ?>?page=usuarios&action=eliminar&id=<?php echo $u['id']; ?>" onclick="return confirm('¿Eliminar usuario?');">Eliminar</a>
+                                <form method="POST" action="<?php echo BASE_URL; ?>?page=usuarios&action=toggle&id=<?php echo $u['id']; ?>" style="display:inline;">
+                                    <?php echo csrf_field(); ?>
+                                    <button type="submit" class="btn" style="background:#f0ad4e;color:#000;margin-left:6px;"><?php echo ($u['estado'] === 'activo') ? 'Desactivar' : 'Activar'; ?></button>
+                                </form>
+                                <form method="POST" action="<?php echo BASE_URL; ?>?page=usuarios&action=reset&id=<?php echo $u['id']; ?>" style="display:inline;">
+                                    <?php echo csrf_field(); ?>
+                                    <button type="submit" class="btn" style="background:#6c757d;color:#fff;margin-left:6px;">Reset</button>
+                                </form>
+                                <form method="POST" action="<?php echo BASE_URL; ?>?page=usuarios&action=eliminar&id=<?php echo $u['id']; ?>" style="display:inline;" onsubmit="return confirm('¿Eliminar usuario?');">
+                                    <?php echo csrf_field(); ?>
+                                    <button type="submit" class="btn" style="background:#dc3545;color:#fff;margin-left:6px;">Eliminar</button>
+                                </form>
                             </td>
                         </tr>
                     <?php endforeach; else: ?>

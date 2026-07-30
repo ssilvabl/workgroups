@@ -5,6 +5,12 @@ class AuthController {
     public function login() {
         // Procesa el formulario de login.
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
+                $error = 'Solicitud no válida. Recarga e intenta de nuevo.';
+                require_once __DIR__ . '/../views/auth/login.php';
+                return;
+            }
+
             $email = trim($_POST['email'] ?? '');
             $password = trim($_POST['password'] ?? '');
 
@@ -17,6 +23,8 @@ class AuthController {
 
             // Si el usuario existe y la contraseña es correcta, inicia sesión.
             if ($user && password_verify($password, $user['password'])) {
+                session_regenerate_id(true);
+                $now = time();
                 $_SESSION['usuario_id'] = (int) $user['id'];
                 $_SESSION['usuario_nombre'] = $user['nombre_completo'];
                 $_SESSION['nombre_empresa'] = $user['nombre_empresa'] ?? 'Empresa';
@@ -24,6 +32,9 @@ class AuthController {
                 $_SESSION['empresa_id'] = $user['empresa_id'] ?? null;
                 // Persistir tema en sesión para evitar consultas repetidas.
                 $_SESSION['tema'] = $user['tema'] ?? 'claro';
+                $_SESSION['session_started_at'] = $now;
+                $_SESSION['session_regenerated_at'] = $now;
+                $_SESSION['last_activity_at'] = $now;
                 header('Location: ' . BASE_URL . '?page=inicio');
                 exit;
             }
@@ -37,6 +48,12 @@ class AuthController {
     public function register() {
         // Procesa el formulario de registro.
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
+                $error = 'Solicitud no válida. Recarga e intenta de nuevo.';
+                require_once __DIR__ . '/../views/auth/register.php';
+                return;
+            }
+
             $nombre_empresa = trim($_POST['nombre_empresa'] ?? '');
             $nombre_completo = trim($_POST['nombre_completo'] ?? '');
             $email = trim($_POST['email'] ?? '');
@@ -81,9 +98,15 @@ class AuthController {
 
     public function logout() {
         // Cierra la sesión del usuario.
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+            redirect_to(BASE_URL . '?page=inicio');
+        }
+
+        require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=inicio');
+
+        session_unset();
         session_destroy();
-        header('Location: ' . BASE_URL . '?page=inicio');
-        exit;
+        redirect_to(BASE_URL . '?page=inicio');
     }
 }
 

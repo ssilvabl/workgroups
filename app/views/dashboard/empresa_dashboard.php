@@ -8,6 +8,7 @@
         <a class="sidebar-item <?php echo ($empresaSection === 'empleados') ? 'active' : ''; ?>" data-empresa-section="empleados" href="<?php echo BASE_URL; ?>?page=dashboard&section=empleados"><span>Gestion de empleados</span></a>
         <a class="sidebar-item <?php echo ($empresaSection === 'reportes') ? 'active' : ''; ?>" data-empresa-section="reportes" href="<?php echo BASE_URL; ?>?page=dashboard&section=reportes"><span>Reportes</span></a>
         <a class="sidebar-item <?php echo ($empresaSection === 'solicitudes') ? 'active' : ''; ?>" data-empresa-section="solicitudes" href="<?php echo BASE_URL; ?>?page=dashboard&section=solicitudes"><span>Solicitudes</span></a>
+        <a class="sidebar-item <?php echo ($empresaSection === 'departamentos') ? 'active' : ''; ?>" data-empresa-section="departamentos" href="<?php echo BASE_URL; ?>?page=dashboard&section=departamentos"><span>Gestion de Departamentos</span></a>
         <a class="sidebar-item <?php echo ($empresaSection === 'configuracion') ? 'active' : ''; ?>" data-empresa-section="configuracion" href="<?php echo BASE_URL; ?>?page=dashboard&section=configuracion"><span>Configuracion</span></a>
     </aside>
     
@@ -121,6 +122,105 @@
         setCreateMode();
     }
 
+    function bindDepartamentosEditor() {
+        const form = content.querySelector('#departamentoForm');
+        if (!form) return;
+
+        const idInput = form.querySelector('input[name="departamento_id"]');
+        const nombreInput = form.querySelector('input[name="nombre"]');
+        const responsableInput = form.querySelector('input[name="responsable"]');
+        const estadoInput = form.querySelector('select[name="estado"]');
+        const usuariosSelect = form.querySelector('select[name="usuarios[]"]');
+        const empleadosSelect = form.querySelector('select[name="empleados[]"]');
+        const title = content.querySelector('#departamentoFormTitle');
+        const submitBtn = form.querySelector('button[type="submit"]');
+        const cancelBtn = content.querySelector('#departamentoCancelEdit');
+
+        const resetSelect = function(select, values) {
+            if (!select) return;
+            const wanted = Array.isArray(values) ? values.map(String) : [];
+            Array.from(select.options).forEach(function(option){
+                option.selected = wanted.indexOf(String(option.value)) !== -1;
+            });
+        };
+
+        const setCreateMode = function() {
+            idInput.value = '0';
+            nombreInput.value = '';
+            responsableInput.value = '';
+            estadoInput.value = 'Activo';
+            resetSelect(usuariosSelect, []);
+            resetSelect(empleadosSelect, []);
+            if (title) title.textContent = 'Crear departamento';
+            if (submitBtn) submitBtn.textContent = 'Guardar departamento';
+            if (cancelBtn) cancelBtn.style.display = 'none';
+        };
+
+        content.querySelectorAll('[data-action="edit-departamento"]').forEach(function(btn){
+            btn.addEventListener('click', function(){
+                const raw = btn.getAttribute('data-departamento');
+                if (!raw) return;
+                let departamento = null;
+                try { departamento = JSON.parse(raw); } catch (e) { return; }
+                idInput.value = departamento.id || '0';
+                nombreInput.value = departamento.nombre || '';
+                responsableInput.value = departamento.responsable || '';
+                estadoInput.value = departamento.estado || 'Activo';
+                resetSelect(usuariosSelect, departamento.usuarios_ids || []);
+                resetSelect(empleadosSelect, departamento.empleados_ids || []);
+                if (title) title.textContent = 'Editar departamento';
+                if (submitBtn) submitBtn.textContent = 'Actualizar departamento';
+                if (cancelBtn) cancelBtn.style.display = 'inline-block';
+                form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+        });
+
+        if (cancelBtn) {
+            cancelBtn.addEventListener('click', function(e){
+                e.preventDefault();
+                setCreateMode();
+            });
+        }
+
+        setCreateMode();
+    }
+
+    function bindDepartamentoFilters() {
+        const searchInput = content.querySelector('#empresaDepartamentosSearch');
+        const estadoSelect = content.querySelector('#empresaDepartamentosEstado');
+
+        const applyFilters = function() {
+            const term = (searchInput ? searchInput.value.trim().toLowerCase() : '');
+            const estado = estadoSelect ? estadoSelect.value : 'all';
+            content.querySelectorAll('.empresa-dept-row').forEach(function(row){
+                const name = row.getAttribute('data-dept-name') || '';
+                const responsable = row.getAttribute('data-dept-responsable') || '';
+                const rowState = row.getAttribute('data-dept-estado') || '';
+                const matchesText = !term || name.indexOf(term) !== -1 || responsable.indexOf(term) !== -1;
+                const matchesState = estado === 'all' || rowState === estado;
+                row.style.display = (matchesText && matchesState) ? '' : 'none';
+                const detail = row.nextElementSibling;
+                if (detail && detail.classList.contains('empresa-dept-detail-row') && row.style.display === 'none') {
+                    detail.style.display = 'none';
+                }
+            });
+        };
+
+        if (searchInput) searchInput.addEventListener('input', applyFilters);
+        if (estadoSelect) estadoSelect.addEventListener('change', applyFilters);
+
+        content.querySelectorAll('.empresa-dept-detail-btn').forEach(function(btn){
+            btn.addEventListener('click', function(){
+                const targetId = btn.getAttribute('data-target');
+                const detail = targetId ? document.getElementById(targetId) : null;
+                if (!detail) return;
+                detail.style.display = (detail.style.display === 'none' || detail.style.display === '') ? 'table-row' : 'none';
+            });
+        });
+
+        applyFilters();
+    }
+
     function loadSection(section, pushUrl) {
         if (isLoadingSection) return;
         isLoadingSection = true;
@@ -136,6 +236,8 @@
             content.innerHTML = html;
             setActive(section);
             bindEmpleadosEditor();
+            bindDepartamentosEditor();
+            bindDepartamentoFilters();
             if (pushUrl) {
                 history.pushState({ section: section }, '', '<?php echo BASE_URL; ?>?page=dashboard&section=' + encodeURIComponent(section));
             }

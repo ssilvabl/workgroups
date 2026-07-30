@@ -18,29 +18,35 @@ class Empleado {
     }
     
     public function listar($empresa_id) {
-        $sql = "SELECT * FROM $this->table WHERE empresa_id = $empresa_id";
-        return $this->conn->query($sql);
+        $stmt = $this->conn->prepare("SELECT * FROM {$this->table} WHERE empresa_id = ?");
+        $stmt->bind_param('i', $empresa_id);
+        $stmt->execute();
+        return $stmt->get_result();
     }
     
     public function obtener($id) {
-        $sql = "SELECT * FROM $this->table WHERE id = $id";
-        return $this->conn->query($sql)->fetch_assoc();
+        $stmt = $this->conn->prepare("SELECT * FROM {$this->table} WHERE id = ?");
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        return $stmt->get_result()->fetch_assoc();
     }
     
     public function crear() {
-        $sql = "INSERT INTO $this->table (nombre, departamento, rol, estado, empresa_id)
-                VALUES ('$this->nombre', '$this->departamento', '$this->rol', '$this->estado', $this->empresa_id)";
-        return $this->conn->query($sql);
+        $stmt = $this->conn->prepare("INSERT INTO {$this->table} (nombre, departamento, rol, estado, empresa_id) VALUES (?, ?, ?, ?, ?)");
+        $stmt->bind_param('ssssi', $this->nombre, $this->departamento, $this->rol, $this->estado, $this->empresa_id);
+        return $stmt->execute();
     }
     
     public function actualizar() {
-        $sql = "UPDATE $this->table SET nombre = '$this->nombre', departamento = '$this->departamento', rol = '$this->rol', estado = '$this->estado' WHERE id = $this->id";
-        return $this->conn->query($sql);
+        $stmt = $this->conn->prepare("UPDATE {$this->table} SET nombre = ?, departamento = ?, rol = ?, estado = ? WHERE id = ?");
+        $stmt->bind_param('ssssi', $this->nombre, $this->departamento, $this->rol, $this->estado, $this->id);
+        return $stmt->execute();
     }
     
     public function eliminar($id) {
-        $sql = "DELETE FROM $this->table WHERE id = $id";
-        return $this->conn->query($sql);
+        $stmt = $this->conn->prepare("DELETE FROM {$this->table} WHERE id = ?");
+        $stmt->bind_param('i', $id);
+        return $stmt->execute();
     }
 }
 

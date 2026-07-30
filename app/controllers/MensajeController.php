@@ -92,6 +92,9 @@ class MensajeController {
         }
 
         if ($accion === 'crear_grupo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
+                $createGroupError = 'Solicitud no válida.';
+            } else {
             $nombre = trim($_POST['group_nombre'] ?? '');
             $descripcion = trim($_POST['group_descripcion'] ?? '');
             $miembros = array_filter(array_map('intval', $_POST['group_miembros'] ?? []));
@@ -116,6 +119,7 @@ class MensajeController {
                 $stmtMembers->close();
                 header('Location: ' . BASE_URL . '?page=mensajes&action=grupo&id=' . $nuevoId);
                 exit;
+            }
             }
         }
 
@@ -228,6 +232,8 @@ class MensajeController {
 
     public function enviar() {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            require_post_csrf_or_json($_POST['csrf_token'] ?? '');
+
             $contenido = trim($_POST['contenido'] ?? '');
             $canal = trim($_POST['canal'] ?? 'General');
             $chatType = trim($_POST['chat_type'] ?? 'general');
@@ -265,9 +271,7 @@ class MensajeController {
                 ];
             }
 
-            header('Content-Type: application/json');
-            echo json_encode($response);
-            exit;
+            json_response($response);
         }
     }
 
@@ -291,6 +295,62 @@ class MensajeController {
         return $this->getUserName($otherId);
     }
 
+    private function getLastReadMessageId($conn, $usuarioId, $chatType, $chatKey = null, $chatId = null) {
+        if ($chatType === 'group') {
+            $groupKey = 'group-' . (int) $chatId;
+            $stmt = $conn->prepare('SELECT last_message_id FROM chat_lecturas WHERE usuario_id = ? AND chat_type = ? AND chat_key = ? LIMIT 1');
+            $stmt->bind_param('iss', $usuarioId, $chatType, $groupKey);
+        } else {
+            $normalizedKey = ($chatType === 'general') ? 'general' : (string) $chatKey;
+            $stmt = $conn->prepare('SELECT last_message_id FROM chat_lecturas WHERE usuario_id = ? AND chat_type = ? AND chat_key = ? LIMIT 1');
+            $stmt->bind_param('iss', $usuarioId, $chatType, $normalizedKey);
+        }
+
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        return (int) ($row['last_message_id'] ?? 0);
+    }
+
+    private function markChatAsRead($conn, $usuarioId, $chatType, $chatKey = null, $chatId = null, $lastMessageId = 0) {
+        if ($chatType === 'group') {
+            $groupKey = 'group-' . (int) $chatId;
+            $stmt = $conn->prepare('INSERT INTO chat_lecturas (usuario_id, chat_type, chat_key, chat_id, last_message_id) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE last_message_id = VALUES(last_message_id), last_read_at = CURRENT_TIMESTAMP');
+            $stmt->bind_param('issii', $usuarioId, $chatType, $groupKey, $chatId, $lastMessageId);
+        } else {
+            $normalizedKey = ($chatType === 'general') ? 'general' : (string) $chatKey;
+            $stmt = $conn->prepare('INSERT INTO chat_lecturas (usuario_id, chat_type, chat_key, chat_id, last_message_id) VALUES (?, ?, ?, NULL, ?) ON DUPLICATE KEY UPDATE last_message_id = VALUES(last_message_id), last_read_at = CURRENT_TIMESTAMP');
+            $stmt->bind_param('issi', $usuarioId, $chatType, $normalizedKey, $lastMessageId);
+        }
+
+        $stmt->execute();
+        $stmt->close();
+    }
+
+    private function getUnreadCountForChat($conn, $usuarioId, $chatType, $chatKey = null, $chatId = null) {
+        if ($chatType === 'group') {
+            $lastRead = $this->getLastReadMessageId($conn, $usuarioId, $chatType, null, $chatId);
+            $stmt = $conn->prepare('SELECT COUNT(*) as total FROM mensajes WHERE chat_type = ? AND chat_id = ? AND usuario_id != ? AND id > ?');
+            $stmt->bind_param('siii', $chatType, $chatId, $usuarioId, $lastRead);
+        } elseif ($chatType === 'general') {
+            $lastRead = $this->getLastReadMessageId($conn, $usuarioId, $chatType, 'general', null);
+            $stmt = $conn->prepare('SELECT COUNT(*) as total FROM mensajes WHERE chat_type = ? AND usuario_id != ? AND id > ?');
+            $stmt->bind_param('sii', $chatType, $usuarioId, $lastRead);
+        } else {
+            $normalizedKey = ($chatType === 'general') ? 'general' : (string) $chatKey;
+            $lastRead = $this->getLastReadMessageId($conn, $usuarioId, $chatType, $normalizedKey, null);
+            $stmt = $conn->prepare('SELECT COUNT(*) as total FROM mensajes WHERE chat_type = ? AND chat_key = ? AND usuario_id != ? AND id > ?');
+            $stmt->bind_param('ssii', $chatType, $normalizedKey, $usuarioId, $lastRead);
+        }
+
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        return (int) ($row['total'] ?? 0);
+    }
+
     public function getMessagesAjax() {
         $usuario_id = $_SESSION['usuario_id'] ?? null;
         if (!$usuario_id) {
@@ -310,6 +370,16 @@ class MensajeController {
         $res = $stmt->get_result();
         $grupos = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
         $stmt->close();
+
+        foreach ($grupos as &$grupoRow) {
+            $grupoRow['unread_count'] = $this->getUnreadCountForChat($conn, $usuario_id, 'group', null, (int) ($grupoRow['id'] ?? 0));
+        }
+        unset($grupoRow);
+
+        foreach ($grupos as &$grupoRow) {
+            $grupoRow['unread_count'] = $this->getUnreadCountForChat($conn, $usuario_id, 'group', null, (int) ($grupoRow['id'] ?? 0));
+        }
+        unset($grupoRow);
 
         // Cargar chats privados
         $privados = [];
@@ -333,6 +403,20 @@ class MensajeController {
         }
         $stmt->close();
 
+        foreach ($privados as &$privadoRow) {
+            $privadoRow['unread_count'] = $this->getUnreadCountForChat($conn, $usuario_id, 'private', $privadoRow['chat_key'] ?? '', null);
+        }
+        unset($privadoRow);
+
+        $generalUnread = $this->getUnreadCountForChat($conn, $usuario_id, 'general', 'general', null);
+        $unreadTotal = $generalUnread;
+        foreach ($grupos as $grupoRow) {
+            $unreadTotal += (int) ($grupoRow['unread_count'] ?? 0);
+        }
+        foreach ($privados as $privadoRow) {
+            $unreadTotal += (int) ($privadoRow['unread_count'] ?? 0);
+        }
+
         // Cargar mensajes generales recientes
         $mensajes = [];
         $stmt = $conn->prepare('SELECT m.*, u.nombre_completo as usuario FROM mensajes m LEFT JOIN usuarios u ON m.usuario_id = u.id WHERE m.chat_type = ? ORDER BY m.fecha_creacion DESC LIMIT 50');
@@ -350,7 +434,9 @@ class MensajeController {
             'privados' => $privados,
             'mensajes' => $mensajes,
             'usuario_id' => $usuario_id,
-            'chat_type' => 'general'
+            'chat_type' => 'general',
+            'general_unread' => $generalUnread,
+            'unread_total' => $unreadTotal
         ]);
         exit;
     }
@@ -399,6 +485,12 @@ class MensajeController {
         $mensajes = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
         $stmt->close();
 
+        $lastMessageId = 0;
+        foreach ($mensajes as $mensajeRow) {
+            $lastMessageId = max($lastMessageId, (int) ($mensajeRow['id'] ?? 0));
+        }
+        $this->markChatAsRead($conn, $usuario_id, 'group', null, $grupo_id, $lastMessageId);
+
         header('Content-Type: application/json');
         echo json_encode([
             'success' => true,
@@ -432,6 +524,12 @@ class MensajeController {
         $mensajes = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
         $stmt->close();
 
+        $lastMessageId = 0;
+        foreach ($mensajes as $mensajeRow) {
+            $lastMessageId = max($lastMessageId, (int) ($mensajeRow['id'] ?? 0));
+        }
+        $this->markChatAsRead($conn, $usuario_id, 'private', $chat_key, null, $lastMessageId);
+
         // Obtener el nombre del compañero de chat
         $ids = array_filter(array_map('intval', explode('-', $chat_key)));
         $partner_name = 'Chat privado';
@@ -453,18 +551,12 @@ class MensajeController {
     }
 
     public function enviarAjax() {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'Método no permitido']);
-            exit;
-        }
+        require_post_csrf_or_json($_POST['csrf_token'] ?? '');
 
         $usuario_id = $_SESSION['usuario_id'] ?? null;
         $usuario_nombre = $_SESSION['usuario_nombre'] ?? 'Usuario';
         if (!$usuario_id) {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'No autorizado']);
-            exit;
+            json_error('No autorizado', 401);
         }
 
         $contenido = trim($_POST['contenido'] ?? '');
@@ -473,9 +565,7 @@ class MensajeController {
         $chat_key = trim($_POST['chat_key'] ?? '');
 
         if (empty($contenido)) {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'El mensaje está vacío']);
-            exit;
+            json_error('El mensaje está vacío', 422);
         }
 
         $conn = get_db_connection();
@@ -489,9 +579,7 @@ class MensajeController {
             $row = $res->fetch_assoc();
             $stmt->close();
             if ($row['count'] == 0) {
-                header('Content-Type: application/json');
-                echo json_encode(['error' => 'No tienes permiso para enviar mensajes aquí']);
-                exit;
+                json_error('No tienes permiso para enviar mensajes aquí', 403);
             }
             $destinatario_id = null;
         } elseif ($chat_type === 'private' && !empty($chat_key)) {
@@ -511,14 +599,11 @@ class MensajeController {
         $canal = 'General';
         $stmt->bind_param('sisssiis', $usuario_nombre, $usuario_id, $contenido, $canal, $chat_type, $chat_id, $destinatario_id, $chat_key);
         if (!$stmt->execute()) {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'Error al guardar el mensaje']);
-            exit;
+            json_error('Error al guardar el mensaje', 500);
         }
         $stmt->close();
 
-        header('Content-Type: application/json');
-        echo json_encode([
+        json_success([
             'success' => true,
             'mensaje' => [
                 'usuario' => $usuario_nombre,
@@ -527,7 +612,6 @@ class MensajeController {
                 'fecha_creacion' => date('Y-m-d H:i:s')
             ]
         ]);
-        exit;
     }
 
     public function searchUsersAjax() {
@@ -570,18 +654,12 @@ class MensajeController {
     }
 
     public function createGroupAjax() {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'Método no permitido']);
-            exit;
-        }
+        require_post_csrf_or_json($_POST['csrf_token'] ?? '');
 
         $usuario_id = $_SESSION['usuario_id'] ?? null;
         $usuario_nombre = $_SESSION['usuario_nombre'] ?? 'Usuario';
         if (!$usuario_id) {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'No autorizado']);
-            exit;
+            json_error('No autorizado', 401);
         }
 
         $nombre = trim($_POST['nombre'] ?? '');
@@ -589,18 +667,14 @@ class MensajeController {
         $miembros = array_filter(array_map('intval', $_POST['miembros'] ?? []));
 
         if (empty($nombre)) {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'El nombre del grupo es obligatorio']);
-            exit;
+            json_error('El nombre del grupo es obligatorio', 422);
         }
 
         $conn = get_db_connection();
         $stmt = $conn->prepare('INSERT INTO grupos (nombre, descripcion, creado_por_id, creado_por_nombre) VALUES (?, ?, ?, ?)');
         $stmt->bind_param('ssis', $nombre, $descripcion, $usuario_id, $usuario_nombre);
         if (!$stmt->execute()) {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'Error al crear el grupo']);
-            exit;
+            json_error('Error al crear el grupo', 500);
         }
         
         $grupo_id = $conn->insert_id;
@@ -624,27 +698,19 @@ class MensajeController {
         $grupo = $res->fetch_assoc();
         $stmt->close();
 
-        header('Content-Type: application/json');
-        echo json_encode([
+        json_success([
             'success' => true,
             'grupo' => $grupo
         ]);
-        exit;
     }
 
     public function editGroupAjax() {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'Método no permitido']);
-            exit;
-        }
+        require_post_csrf_or_json($_POST['csrf_token'] ?? '');
 
         $usuario_id = $_SESSION['usuario_id'] ?? null;
         $grupo_id = (int)($_POST['id'] ?? 0);
         if (!$usuario_id || $grupo_id <= 0) {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'Parámetros inválidos']);
-            exit;
+            json_error('Parámetros inválidos', 400);
         }
 
         $conn = get_db_connection();
@@ -658,9 +724,7 @@ class MensajeController {
         $stmt->close();
 
         if (!$grupo || $grupo['creado_por_id'] != $usuario_id) {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'No tienes permiso para editar este grupo']);
-            exit;
+            json_error('No tienes permiso para editar este grupo', 403);
         }
 
         $nombre = trim($_POST['nombre'] ?? '');
@@ -668,17 +732,13 @@ class MensajeController {
         $miembros = array_filter(array_map('intval', $_POST['miembros'] ?? []));
 
         if (empty($nombre)) {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'El nombre del grupo es obligatorio']);
-            exit;
+            json_error('El nombre del grupo es obligatorio', 422);
         }
 
         $stmt = $conn->prepare('UPDATE grupos SET nombre = ?, descripcion = ? WHERE id = ?');
         $stmt->bind_param('ssi', $nombre, $descripcion, $grupo_id);
         if (!$stmt->execute()) {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'Error al actualizar el grupo']);
-            exit;
+            json_error('Error al actualizar el grupo', 500);
         }
         $stmt->close();
 
@@ -698,18 +758,16 @@ class MensajeController {
         }
         $stmtAdd->close();
 
-        header('Content-Type: application/json');
-        echo json_encode(['success' => true]);
-        exit;
+        json_success();
     }
 
     public function deleteGroupAjax() {
+        require_post_csrf_or_json($_POST['csrf_token'] ?? '');
+
         $usuario_id = $_SESSION['usuario_id'] ?? null;
         $grupo_id = (int)($_GET['id'] ?? 0);
         if (!$usuario_id || $grupo_id <= 0) {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'Parámetros inválidos']);
-            exit;
+            json_error('Parámetros inválidos', 400);
         }
 
         $conn = get_db_connection();
@@ -723,18 +781,14 @@ class MensajeController {
         $stmt->close();
 
         if (!$grupo || $grupo['creado_por_id'] != $usuario_id) {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'No tienes permiso para eliminar este grupo']);
-            exit;
+            json_error('No tienes permiso para eliminar este grupo', 403);
         }
 
         // Eliminar grupo
         $stmt = $conn->prepare('DELETE FROM grupos WHERE id = ?');
         $stmt->bind_param('i', $grupo_id);
         if (!$stmt->execute()) {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'Error al eliminar el grupo']);
-            exit;
+            json_error('Error al eliminar el grupo', 500);
         }
         $stmt->close();
 
@@ -744,9 +798,7 @@ class MensajeController {
         $stmtMembers->execute();
         $stmtMembers->close();
 
-        header('Content-Type: application/json');
-        echo json_encode(['success' => true]);
-        exit;
+        json_success();
     }
 
     public function startPrivateChatAjax() {

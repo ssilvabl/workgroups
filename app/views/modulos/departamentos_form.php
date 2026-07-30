@@ -4,6 +4,7 @@
 
 <div class="card" style="max-width: 600px;">
     <form method="POST">
+        <?php echo csrf_field(); ?>
         <div class="form-group">
             <label for="nombre">Nombre</label>
             <input type="text" id="nombre" name="nombre" value="<?php echo htmlspecialchars($departamento['nombre'] ?? ''); ?>" required>

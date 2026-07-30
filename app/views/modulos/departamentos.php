@@ -26,7 +26,11 @@
                     <td><?php echo htmlspecialchars($departamento['estado']); ?></td>
                     <td>
                         <a href="<?php echo BASE_URL; ?>?page=departamentos&action=editar&id=<?php echo (int)$departamento['id']; ?>">Editar</a> |
-                        <a href="<?php echo BASE_URL; ?>?page=departamentos&action=eliminar&id=<?php echo (int)$departamento['id']; ?>" onclick="return confirm('¿Eliminar este departamento?');">Eliminar</a>
+                        <form method="POST" action="<?php echo BASE_URL; ?>?page=departamentos&action=eliminar" style="display:inline;" onsubmit="return confirm('¿Eliminar este departamento?');">
+                            <?php echo csrf_field(); ?>
+                            <input type="hidden" name="id" value="<?php echo (int)$departamento['id']; ?>">
+                            <button type="submit" class="btn btn-link" style="padding:0;background:none;border:none;color:#0d6efd;cursor:pointer;">Eliminar</button>
+                        </form>
                     </td>
                 </tr>
             <?php endforeach; ?>

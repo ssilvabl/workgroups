@@ -6,11 +6,12 @@
         
         <?php if (isset($error)): ?>
             <div class="alert alert-danger">
-                <?php echo $error; ?>
+                <?php echo htmlspecialchars($error); ?>
             </div>
         <?php endif; ?>
         
         <form method="POST">
+            <?php echo csrf_field(); ?>
             <div class="form-group">
                 <label for="nombre_empresa">Nombre de empresa</label>
                 <input type="text" id="nombre_empresa" name="nombre_empresa" required>

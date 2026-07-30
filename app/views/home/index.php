@@ -4,15 +4,42 @@
     $conn = get_db_connection();
     // Publicaciones recientes
     $pubs = $conn->query('SELECT * FROM publicaciones ORDER BY fecha_creacion DESC LIMIT 20')->fetch_all(MYSQLI_ASSOC);
+    $departamentosHome = [];
+    $empresaIdHome = (int) ($_SESSION['empresa_id'] ?? 0);
+    if ($empresaIdHome > 0) {
+        $stmtDepartamentos = $conn->prepare("SELECT d.id, d.nombre, d.responsable, d.estado, d.empresa_id, COALESCE(u.nombre_empresa, 'Empresa') AS empresa_nombre, 
+            (SELECT GROUP_CONCAT(CONCAT(u2.nombre_completo, CASE WHEN u2.correo IS NOT NULL AND u2.correo != '' THEN CONCAT(' <', u2.correo, '>') ELSE '' END) ORDER BY u2.nombre_completo SEPARATOR ' | ') FROM usuarios u2 WHERE u2.departamento_id = d.id) AS colaboradores,
+            (SELECT GROUP_CONCAT(CONCAT(e.nombre, CASE WHEN e.correo IS NOT NULL AND e.correo != '' THEN CONCAT(' <', e.correo, '>') ELSE '' END) ORDER BY e.nombre SEPARATOR ' | ') FROM empleados e WHERE e.departamento_id = d.id) AS empleados
+            FROM departamentos d
+            LEFT JOIN usuarios u ON u.id = d.empresa_id
+            WHERE d.empresa_id = ?
+            ORDER BY d.nombre ASC");
+        if ($stmtDepartamentos) {
+            $stmtDepartamentos->bind_param('i', $empresaIdHome);
+            $stmtDepartamentos->execute();
+            $resDepartamentos = $stmtDepartamentos->get_result();
+            $departamentosHome = $resDepartamentos ? $resDepartamentos->fetch_all(MYSQLI_ASSOC) : [];
+            $stmtDepartamentos->close();
+        }
+    }
+    $departamentosHomeEstado = [];
+    foreach ($departamentosHome as $departamentoHome) {
+        $estadoKey = strtolower((string) ($departamentoHome['estado'] ?? 'activo'));
+        if (!isset($departamentosHomeEstado[$estadoKey])) {
+            $departamentosHomeEstado[$estadoKey] = 0;
+        }
+        $departamentosHomeEstado[$estadoKey]++;
+    }
 ?>
 
 <div class="dashboard-layout">
     <aside class="sidebar">
         <h3 style="padding: 1rem 1.5rem; color: white;">Menú</h3>
         <a class="sidebar-item active" href="javascript:;" id="sidebarPublicaciones"><span>Publicaciones</span></a>
-        <a class="sidebar-item" href="javascript:;" id="sidebarMensajes"><span>Mensajes</span></a>
+        <a class="sidebar-item" href="javascript:;" id="sidebarMensajes"><span>Mensajes</span><span id="sidebarMessagesBadge" style="display:none;margin-left:auto;background:#ffdd57;color:#1f1f1f;border-radius:999px;padding:0.15rem 0.5rem;font-size:0.78rem;font-weight:700;"></span></a>
         <a class="sidebar-item" href="javascript:;" id="sidebarEventos"><span>Eventos</span></a>
         <a class="sidebar-item" href="javascript:;" id="sidebarDocumentos"><span>Documentos</span></a>
+        <a class="sidebar-item" href="javascript:;" id="sidebarDepartamentos"><span>Departamentos</span></a>
     </aside>
 
     <div class="main-content">
@@ -149,6 +176,74 @@
                 <div class="card">Cargando documentos...</div>
             </div>
         </div>
+
+        <!-- Sección de Departamentos -->
+        <div id="departamentosSection" style="display:none;">
+            <div class="card">
+                <h2 style="margin-top:0;">Departamentos</h2>
+                <p style="margin-bottom:0;">Consulta los equipos, colaboradores y empleados asociados a cada departamento.</p>
+            </div>
+
+            <div class="grid" style="margin-top:1rem;">
+                <div class="card">
+                    <div class="card-title">Total departamentos</div>
+                    <h3 style="margin:0;"> <?php echo count($departamentosHome); ?></h3>
+                </div>
+                <div class="card">
+                    <div class="card-title">Activos</div>
+                    <h3 style="margin:0;"> <?php echo (int) ($departamentosHomeEstado['activo'] ?? 0); ?></h3>
+                </div>
+                <div class="card">
+                    <div class="card-title">Inactivos</div>
+                    <h3 style="margin:0;"> <?php echo (int) ($departamentosHomeEstado['inactivo'] ?? 0); ?></h3>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:1rem;">
+                <div style="display:flex;gap:0.75rem;flex-wrap:wrap;align-items:center;">
+                    <div class="form-group" style="margin:0;min-width:220px;flex:1;">
+                        <label for="homeDepartamentosSearch">Buscar departamento</label>
+                        <input type="text" id="homeDepartamentosSearch" placeholder="Escribe un nombre, responsable o empresa">
+                    </div>
+                    <div class="form-group" style="margin:0;min-width:220px;flex:1;">
+                        <label for="homeDepartamentosFilter">Filtrar estado</label>
+                        <select id="homeDepartamentosFilter">
+                            <option value="all">Todos</option>
+                            <option value="activo">Activos</option>
+                            <option value="inactivo">Inactivos</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <?php if (!empty($departamentosHome)): foreach ($departamentosHome as $departamentoHome): ?>
+                <div class="card home-departamento-card" data-departamento-name="<?php echo htmlspecialchars(strtolower($departamentoHome['nombre'] ?? '')); ?>" data-departamento-responsable="<?php echo htmlspecialchars(strtolower($departamentoHome['responsable'] ?? '')); ?>" data-departamento-empresa="<?php echo htmlspecialchars(strtolower($departamentoHome['empresa_nombre'] ?? '')); ?>" data-departamento-estado="<?php echo htmlspecialchars(strtolower($departamentoHome['estado'] ?? 'activo')); ?>" style="margin-top:1rem;">
+                    <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:flex-start;">
+                        <div>
+                            <h3 style="margin:0 0 0.35rem 0;"><?php echo htmlspecialchars($departamentoHome['nombre'] ?? 'Departamento'); ?></h3>
+                            <div style="color:#666;">Empresa: <?php echo htmlspecialchars($departamentoHome['empresa_nombre'] ?? 'Empresa'); ?></div>
+                            <div style="color:#666;">Responsable: <?php echo htmlspecialchars($departamentoHome['responsable'] ?? '-'); ?></div>
+                            <div style="color:#666;">Estado: <?php echo htmlspecialchars($departamentoHome['estado'] ?? 'Activo'); ?></div>
+                        </div>
+                        <button type="button" class="btn btn-secondary homeDeptToggle" style="align-self:flex-start;">Ver detalle</button>
+                    </div>
+                    <div class="homeDeptDetail" style="display:none;margin-top:1rem;">
+                        <div class="grid">
+                            <div class="card" style="margin:0;">
+                                <div class="card-title">Colaboradores</div>
+                                <p style="margin-bottom:0;word-break:break-word;"><?php echo htmlspecialchars($departamentoHome['colaboradores'] ?: 'Sin colaboradores asignados'); ?></p>
+                            </div>
+                            <div class="card" style="margin:0;">
+                                <div class="card-title">Empleados</div>
+                                <p style="margin-bottom:0;word-break:break-word;"><?php echo htmlspecialchars($departamentoHome['empleados'] ?: 'Sin empleados asignados'); ?></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            <?php endforeach; else: ?>
+                <div class="card" style="margin-top:1rem;">No hay departamentos registrados para esta empresa.</div>
+            <?php endif; ?>
+        </div>
     </div>
 </div>
 
@@ -228,22 +323,28 @@
     const currentUser = '<?php echo htmlspecialchars($_SESSION['usuario_nombre'] ?? 'Tú'); ?>';
     const currentUserRole = '<?php echo htmlspecialchars($_SESSION['usuario_rol'] ?? 'colaborador'); ?>';
     const currentCompanyName = <?php echo json_encode($_SESSION['nombre_empresa'] ?? 'Empresa'); ?>;
+    const csrfToken = <?php echo json_encode(csrf_token()); ?>;
     const sidebarButtons = {
         publicaciones: document.getElementById('sidebarPublicaciones'),
         mensajes: document.getElementById('sidebarMensajes'),
         eventos: document.getElementById('sidebarEventos'),
-        documentos: document.getElementById('sidebarDocumentos')
+        documentos: document.getElementById('sidebarDocumentos'),
+        departamentos: document.getElementById('sidebarDepartamentos')
     };
     const sectionDivs = {
         publicaciones: document.getElementById('publicacionesSection'),
         mensajes: document.getElementById('mensajesSection'),
         eventos: document.getElementById('eventosSection'),
-        documentos: document.getElementById('documentosSection')
+        documentos: document.getElementById('documentosSection'),
+        departamentos: document.getElementById('departamentosSection')
     };
     let filterMode = 'propias';
     let docFilterMode = 'empresa';
     let documentosCache = [];
     let currentSection = 'publicaciones';
+
+    const departamentosSearch = document.getElementById('homeDepartamentosSearch');
+    const departamentosFilter = document.getElementById('homeDepartamentosFilter');
 
     // Sidebar navigation
     sidebarButtons.publicaciones.addEventListener('click', function(e){
@@ -261,6 +362,43 @@
     sidebarButtons.documentos.addEventListener('click', function(e){
         e.preventDefault();
         switchSection('documentos');
+    });
+    sidebarButtons.departamentos.addEventListener('click', function(e){
+        e.preventDefault();
+        switchSection('departamentos');
+    });
+
+    function applyHomeDepartamentosFilter() {
+        const term = (departamentosSearch ? departamentosSearch.value.trim().toLowerCase() : '');
+        const state = departamentosFilter ? departamentosFilter.value : 'all';
+        document.querySelectorAll('.home-departamento-card').forEach(function(card){
+            const name = card.getAttribute('data-departamento-name') || '';
+            const responsable = card.getAttribute('data-departamento-responsable') || '';
+            const empresa = card.getAttribute('data-departamento-empresa') || '';
+            const estado = card.getAttribute('data-departamento-estado') || '';
+            const matchesText = !term || name.indexOf(term) !== -1 || responsable.indexOf(term) !== -1 || empresa.indexOf(term) !== -1;
+            const matchesState = state === 'all' || estado === state;
+            card.style.display = (matchesText && matchesState) ? '' : 'none';
+        });
+    }
+
+    if (departamentosSearch) {
+        departamentosSearch.addEventListener('input', applyHomeDepartamentosFilter);
+    }
+    if (departamentosFilter) {
+        departamentosFilter.addEventListener('change', applyHomeDepartamentosFilter);
+    }
+
+    document.addEventListener('click', function(e){
+        const toggle = e.target.closest('.homeDeptToggle');
+        if (!toggle) return;
+        const card = toggle.closest('.home-departamento-card');
+        if (!card) return;
+        const detail = card.querySelector('.homeDeptDetail');
+        if (!detail) return;
+        const isHidden = detail.style.display === 'none' || detail.style.display === '';
+        detail.style.display = isHidden ? 'block' : 'none';
+        toggle.textContent = isHidden ? 'Ocultar detalle' : 'Ver detalle';
     });
 
     function switchSection(section) {
@@ -281,10 +419,60 @@
             loadEventos();
         } else if (section === 'documentos') {
             loadDocumentos();
+        } else if (section === 'departamentos') {
+            stopPolling();
+            refreshMessagesCounters();
+            applyHomeDepartamentosFilter();
         } else {
             stopPolling();
         }
     }
+
+    function updateMessagesBadge(count) {
+        const badge = document.getElementById('sidebarMessagesBadge');
+        if (!badge) return;
+        const total = Math.max(0, parseInt(count || 0, 10));
+        if (total > 0) {
+            badge.textContent = total > 99 ? '99+' : String(total);
+            badge.style.display = 'inline-flex';
+        } else {
+            badge.textContent = '';
+            badge.style.display = 'none';
+        }
+    }
+
+    function updateChatUnreadBadge(chatType, identifier, count) {
+        const key = chatType + '-' + String(identifier);
+        const badge = document.querySelector('[data-chat-badge="' + key.replace(/"/g, '\\"') + '"]');
+        if (!badge) return;
+        const total = Math.max(0, parseInt(count || 0, 10));
+        if (total > 0) {
+            badge.textContent = total > 99 ? '99+' : String(total);
+            badge.style.display = 'inline-flex';
+        } else {
+            badge.textContent = '';
+            badge.style.display = 'none';
+        }
+    }
+
+    function refreshMessagesCounters() {
+        fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=messages&_ts=' + Date.now(), { cache: 'no-store' }).then(function(resp){
+            return resp.json();
+        }).then(function(data){
+            if (!data || !data.success) return;
+            updateMessagesBadge(data.unread_total || 0);
+            (data.grupos || []).forEach(function(grupo){
+                updateChatUnreadBadge('group', grupo.id, grupo.unread_count || 0);
+            });
+            (data.privados || []).forEach(function(privado){
+                updateChatUnreadBadge('private', privado.chat_key, privado.unread_count || 0);
+            });
+        }).catch(function(err){
+            console.error(err);
+        });
+    }
+
+    refreshMessagesCounters();
 
     function loadMessages() {
         const mensajesSection = document.getElementById('mensajesSection');
@@ -297,8 +485,14 @@
             return resp.json();
         }).then(function(data){
             if (data.success) {
-                lastMessageCount = 0;
                 renderMessagesSection(data);
+                updateMessagesBadge(data.unread_total || 0);
+                (data.grupos || []).forEach(function(grupo){
+                    updateChatUnreadBadge('group', grupo.id, grupo.unread_count || 0);
+                });
+                (data.privados || []).forEach(function(privado){
+                    updateChatUnreadBadge('private', privado.chat_key, privado.unread_count || 0);
+                });
             } else {
                 mensajesSection.innerHTML = '<div class="card" style="color:#c33;">Error al cargar mensajes.</div>';
             }
@@ -326,7 +520,9 @@
             grupos.forEach(function(g){
                 html += '<li style="padding:0.5rem;border-bottom:1px solid #eee;border-radius:4px;transition:background 0.2s;display:flex;justify-content:space-between;align-items:center;" class="msg-group-item" data-group-id="'+g.id+'" data-grupo-nombre="'+escapeAttr(g.nombre)+'" data-grupo-desc="'+escapeAttr(g.descripcion)+'">' +
                         '<div style="flex:1;cursor:pointer;padding:0.3rem;" class="group-link">' +
-                        '<strong>'+escapeHtml(g.nombre)+'</strong><br><small style="color:#999;">'+g.miembros+' miembros</small></div>' +
+                        '<strong>'+escapeHtml(g.nombre)+'</strong>' +
+                        '<span data-chat-badge="group-'+g.id+'" style="display:' + ((g.unread_count || 0) > 0 ? 'inline-flex' : 'none') + ';margin-left:0.5rem;background:#ffdd57;color:#1f1f1f;border-radius:999px;padding:0.1rem 0.45rem;font-size:0.72rem;font-weight:700;vertical-align:middle;">' + ((g.unread_count || 0) > 0 ? (g.unread_count > 99 ? '99+' : g.unread_count) : '') + '</span>' +
+                        '<br><small style="color:#999;">'+g.miembros+' miembros</small></div>' +
                         '<div style="display:flex;gap:0.3rem;">' +
                         '<button class="group-edit-btn" style="padding:0.2rem 0.4rem;font-size:0.7rem;background:#007bff;color:white;border:none;border-radius:3px;cursor:pointer;">✎</button>' +
                         '<button class="group-delete-btn" style="padding:0.2rem 0.4rem;font-size:0.7rem;background:#dc3545;color:white;border:none;border-radius:3px;cursor:pointer;">✕</button>' +
@@ -343,7 +539,9 @@
         if (privados.length > 0) {
             privados.forEach(function(p){
                 html += '<li style="padding:0.5rem;border-bottom:1px solid #eee;cursor:pointer;border-radius:4px;transition:background 0.2s;" class="msg-private-item" data-chat-key="'+escapeAttr(p.chat_key)+'" data-partner-name="'+escapeAttr(p.nombre)+'">' +
-                        '<strong>'+escapeHtml(p.nombre)+'</strong><br><small style="color:#999;">Chat privado</small></li>';
+                        '<strong>'+escapeHtml(p.nombre)+'</strong>' +
+                        '<span data-chat-badge="private-'+escapeAttr(p.chat_key)+'" style="display:' + ((p.unread_count || 0) > 0 ? 'inline-flex' : 'none') + ';margin-left:0.5rem;background:#ffdd57;color:#1f1f1f;border-radius:999px;padding:0.1rem 0.45rem;font-size:0.72rem;font-weight:700;vertical-align:middle;">' + ((p.unread_count || 0) > 0 ? (p.unread_count > 99 ? '99+' : p.unread_count) : '') + '</span>' +
+                        '<br><small style="color:#999;">Chat privado</small></li>';
             });
         } else {
             html += '<li style="padding:0.5rem;color:#999;">No hay chats</li>';
@@ -553,13 +751,18 @@
                 currentMembers.forEach(function(m, idx){
                     const tag = document.createElement('span');
                     tag.style.cssText = 'display:inline-block;background:#007bff;color:white;padding:0.3rem 0.6rem;border-radius:3px;margin:0.2rem 0.2rem 0.2rem 0;font-size:0.9rem;';
-                    tag.innerHTML = escapeHtml(m.nombre_completo) + ' <span style="cursor:pointer;margin-left:0.5rem;font-weight:bold;" data-idx="'+idx+'">✕</span>';
-                    
-                    tag.querySelector('[data-idx]').onclick = function(e){
+                    tag.appendChild(document.createTextNode(m.nombre_completo || 'Usuario'));
+                    const removeBtn = document.createElement('span');
+                    removeBtn.style.cssText = 'cursor:pointer;margin-left:0.5rem;font-weight:bold;';
+                    removeBtn.setAttribute('data-idx', String(idx));
+                    removeBtn.textContent = '✕';
+                    removeBtn.onclick = function(e){
                         e.stopPropagation();
                         currentMembers.splice(idx, 1);
                         renderSelectedMembers();
                     };
+                    tag.appendChild(document.createTextNode(' '));
+                    tag.appendChild(removeBtn);
                     selectedDiv.appendChild(tag);
                 });
             }
@@ -593,7 +796,7 @@
                             if (!currentMembers.find(m => m.id === user.id)) {
                                 const li = document.createElement('li');
                                 li.style.cssText = 'padding:0.5rem;border-bottom:1px solid #eee;cursor:pointer;font-size:0.9rem;';
-                                li.textContent = escapeHtml(user.nombre_completo) + ' (' + escapeHtml(user.correo) + ')';
+                                li.textContent = (user.nombre_completo || 'Usuario') + ' (' + (user.correo || '') + ')';
                                 li.onmouseover = function(){ this.style.background = '#f5f5f5'; };
                                 li.onmouseout = function(){ this.style.background = 'transparent'; };
                                 li.onclick = function(){
@@ -629,6 +832,7 @@
                 const fd = new FormData();
                 fd.append('nombre', nombre);
                 fd.append('descripcion', descripcion);
+                fd.append('csrf_token', csrfToken);
                 currentMembers.forEach(m => fd.append('miembros[]', m.id));
                 
                 fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=createGroup', { method: 'POST', body: fd }).then(function(resp){
@@ -664,11 +868,11 @@
                         '<input type="hidden" name="id" value="'+grupoId+'">' +
                         '<div class="form-group">' +
                         '<label>Nombre del grupo</label>' +
-                        '<input type="text" name="nombre" value="'+nombre+'" required style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;">' +
+                        '<input type="text" name="nombre" value="'+escapeAttr(nombre)+'" required style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;">' +
                         '</div>' +
                         '<div class="form-group">' +
                         '<label>Descripción</label>' +
-                        '<textarea name="descripcion" style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;height:80px;">'+descripcion+'</textarea>' +
+                        '<textarea name="descripcion" style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;height:80px;">'+escapeHtml(descripcion)+'</textarea>' +
                         '</div>' +
                         '<div class="form-group">' +
                         '<label>Seleccionar miembros</label>' +
@@ -717,13 +921,18 @@
                 editMembers.forEach(function(m, idx){
                     const tag = document.createElement('span');
                     tag.style.cssText = 'display:inline-block;background:#007bff;color:white;padding:0.3rem 0.6rem;border-radius:3px;margin:0.2rem 0.2rem 0.2rem 0;font-size:0.9rem;';
-                    tag.innerHTML = escapeHtml(m.nombre_completo) + ' <span style="cursor:pointer;margin-left:0.5rem;font-weight:bold;" data-idx="'+idx+'">✕</span>';
-                    
-                    tag.querySelector('[data-idx]').onclick = function(e){
+                    tag.appendChild(document.createTextNode(m.nombre_completo || 'Usuario'));
+                    const removeBtn = document.createElement('span');
+                    removeBtn.style.cssText = 'cursor:pointer;margin-left:0.5rem;font-weight:bold;';
+                    removeBtn.setAttribute('data-idx', String(idx));
+                    removeBtn.textContent = '✕';
+                    removeBtn.onclick = function(e){
                         e.stopPropagation();
                         editMembers.splice(idx, 1);
                         renderEditSelectedMembers();
                     };
+                    tag.appendChild(document.createTextNode(' '));
+                    tag.appendChild(removeBtn);
                     selectedDiv.appendChild(tag);
                 });
             }
@@ -757,7 +966,7 @@
                             if (!editMembers.find(m => m.id === user.id)) {
                                 const li = document.createElement('li');
                                 li.style.cssText = 'padding:0.5rem;border-bottom:1px solid #eee;cursor:pointer;font-size:0.9rem;';
-                                li.textContent = escapeHtml(user.nombre_completo) + ' (' + escapeHtml(user.correo) + ')';
+                                li.textContent = (user.nombre_completo || 'Usuario') + ' (' + (user.correo || '') + ')';
                                 li.onmouseover = function(){ this.style.background = '#f5f5f5'; };
                                 li.onmouseout = function(){ this.style.background = 'transparent'; };
                                 li.onclick = function(){
@@ -794,6 +1003,7 @@
                 fd.append('id', grupoId);
                 fd.append('nombre', nombre_input);
                 fd.append('descripcion', descripcion_input);
+                fd.append('csrf_token', csrfToken);
                 editMembers.forEach(m => fd.append('miembros[]', m.id));
                 
                 fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=editGroup', { method: 'POST', body: fd }).then(function(resp){
@@ -815,7 +1025,9 @@
 
     function deleteGroup(grupoId) {
         if (confirm('¿Eliminar este grupo?')) {
-            fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=deleteGroup&id=' + grupoId).then(function(resp){
+            const fd = new FormData();
+            fd.append('csrf_token', csrfToken);
+            fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=deleteGroup&id=' + grupoId, { method: 'POST', body: fd }).then(function(resp){
                 return resp.json();
             }).then(function(data){
                 if (data.success) {
@@ -922,6 +1134,8 @@
                 setChatComposerEnabled(true);
                 lastMessageCount = data.mensajes ? data.mensajes.length : 0;
                 renderChatMessages(data.mensajes, data.usuario_id);
+                updateChatUnreadBadge('group', groupId, 0);
+                refreshMessagesCounters();
                 startPolling();
             } else {
                 chatFeed.innerHTML = '<div class="card" style="color:#c33;">Error al cargar mensajes.</div>';
@@ -952,6 +1166,8 @@
                 setChatComposerEnabled(true);
                 lastMessageCount = data.mensajes ? data.mensajes.length : 0;
                 renderChatMessages(data.mensajes, data.usuario_id);
+                updateChatUnreadBadge('private', data.chat_key, 0);
+                refreshMessagesCounters();
                 startPolling();
             } else {
                 chatFeed.innerHTML = '<div class="card" style="color:#c33;">Error al cargar mensajes.</div>';
@@ -973,7 +1189,7 @@
                         '<div style="max-width:70%;background:'+(isMe ? '#dcf8c6' : '#f1f0f0')+';padding:0.5rem;border-radius:6px;">' +
                         '<strong style="font-size:0.85rem;">'+escapeHtml(m.usuario)+'</strong><br>' +
                         escapeHtml(m.contenido).replace(/\n/g,'<br>') +
-                        '<br><small style="color:#999;font-size:0.75rem;">'+m.fecha_creacion+'</small></div></div>';
+                    '<br><small style="color:#999;font-size:0.75rem;">'+escapeHtml(m.fecha_creacion || '')+'</small></div></div>';
             });
         } else {
             html = '<div style="text-align:center;color:#999;">No hay mensajes</div>';
@@ -1002,6 +1218,7 @@
         fd.append('chat_type', chatType);
         fd.append('chat_id', chatId);
         fd.append('chat_key', chatKey);
+        fd.append('csrf_token', csrfToken);
 
         fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=send', { method: 'POST', body: fd }).then(function(resp){
             return resp.json();
@@ -1030,6 +1247,7 @@
         fd.append('titulo', document.getElementById('home_titulo').value);
         fd.append('contenido', document.getElementById('home_contenido').value);
         fd.append('categoria', document.getElementById('home_categoria').value);
+        fd.append('csrf_token', csrfToken);
         fetch('<?php echo BASE_URL; ?>?page=publicaciones', { method: 'POST', body: fd }).then(function(resp){
             if (!resp.ok) throw new Error('Error al publicar');
             const title = document.getElementById('home_titulo').value;
@@ -1086,7 +1304,9 @@
         if (e.target.classList.contains('deleteBtn')) {
             if (confirm('¿Eliminar esta publicación?')) {
                 const pubId = e.target.getAttribute('data-pub-id');
-                fetch('<?php echo BASE_URL; ?>?page=publicaciones&action=eliminar&id=' + pubId, { method: 'GET' }).then(function(resp){
+                const fd = new FormData();
+                fd.append('csrf_token', csrfToken);
+                fetch('<?php echo BASE_URL; ?>?page=publicaciones&action=eliminar&id=' + pubId, { method: 'POST', body: fd }).then(function(resp){
                     return resp.json();
                 }).then(function(data){
                     if (data.success) {
@@ -1108,6 +1328,7 @@
         fd.append('titulo', document.getElementById('editTitulo').value);
         fd.append('contenido', document.getElementById('editContenido').value);
         fd.append('categoria', document.getElementById('editCategoria').value);
+        fd.append('csrf_token', csrfToken);
         fetch('<?php echo BASE_URL; ?>?page=publicaciones&action=editar&id=' + pubId, { method: 'POST', body: fd }).then(function(resp){
             return resp.json();
         }).then(function(data){
@@ -1327,6 +1548,7 @@
             fd.append('fecha', document.getElementById('home_doc_fecha').value.trim());
             fd.append('visibilidad', document.getElementById('home_doc_visibilidad').value);
             fd.append('contenido_html', document.getElementById('home_doc_contenido_html').value.trim());
+            fd.append('csrf_token', csrfToken);
 
             fetch('<?php echo BASE_URL; ?>?page=documentos&ajax=create', { method: 'POST', body: fd }).then(function(resp){
                 return parseJsonSafe(resp);
@@ -1419,6 +1641,7 @@
                 fd.append('fecha', document.getElementById('doc_edit_fecha').value.trim());
                 fd.append('visibilidad', document.getElementById('doc_edit_visibilidad').value);
                 fd.append('contenido_html', document.getElementById('doc_edit_contenido_html').value.trim());
+                fd.append('csrf_token', csrfToken);
 
                 fetch('<?php echo BASE_URL; ?>?page=documentos&ajax=update&id=' + encodeURIComponent(id), { method: 'POST', body: fd }).then(function(resp){
                     return parseJsonSafe(resp);
@@ -1469,9 +1692,13 @@
             const docId = deleteBtn.getAttribute('data-doc-id');
             if (!confirm('¿Eliminar este documento?')) return;
 
+            const fd = new FormData();
+            fd.append('csrf_token', csrfToken);
+
             fetch('<?php echo BASE_URL; ?>?page=documentos&ajax=delete&id=' + encodeURIComponent(docId) + '&_ts=' + Date.now(), {
                 method: 'POST',
                 cache: 'no-store',
+                body: fd,
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             }).then(function(resp){
                 return parseJsonSafe(resp);
@@ -1552,6 +1779,7 @@
             fd.append('descripcion', document.getElementById('home_evento_descripcion').value);
             fd.append('fecha', document.getElementById('home_evento_fecha').value);
             fd.append('ubicacion', document.getElementById('home_evento_ubicacion').value);
+            fd.append('csrf_token', csrfToken);
             
             fetch('<?php echo BASE_URL; ?>?page=eventos', { method: 'POST', body: fd }).then(function(resp){
                 if (!resp.ok) throw new Error('Error al crear evento');
@@ -1618,7 +1846,9 @@
         if (e.target.classList.contains('deleteEventoBtn')) {
             if (confirm('¿Eliminar este evento?')) {
                 const eventoId = e.target.getAttribute('data-evento-id');
-                fetch('<?php echo BASE_URL; ?>?page=eventos&action=eliminar&id=' + eventoId, { method: 'GET' }).then(function(resp){
+                const fd = new FormData();
+                fd.append('csrf_token', csrfToken);
+                fetch('<?php echo BASE_URL; ?>?page=eventos&action=eliminar&id=' + eventoId, { method: 'POST', body: fd }).then(function(resp){
                     return resp.json();
                 }).then(function(data){
                     if (data.success) {
@@ -1643,6 +1873,7 @@
         fd.append('descripcion', document.getElementById('editEventoDescripcion').value);
         fd.append('fecha', document.getElementById('editEventoFecha').value);
         fd.append('ubicacion', document.getElementById('editEventoUbicacion').value);
+        fd.append('csrf_token', csrfToken);
         
         fetch('<?php echo BASE_URL; ?>?page=eventos&action=editar&id=' + eventoId, { method: 'POST', body: fd }).then(function(resp){
             return resp.json();

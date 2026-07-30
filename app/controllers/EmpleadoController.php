@@ -13,6 +13,12 @@ class EmpleadoController {
         // Controla el formulario de nuevo empleado.
         $error = '';
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
+                $error = 'Solicitud no válida.';
+                require_once __DIR__ . '/../views/empleados/crear.php';
+                return;
+            }
+
             $nombre = trim($_POST['nombre'] ?? '');
             $departamento = trim($_POST['departamento'] ?? '');
             $rol = trim($_POST['rol'] ?? '');
@@ -42,6 +48,16 @@ class EmpleadoController {
         $error = '';
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
+                $error = 'Solicitud no válida.';
+                $stmt = $conn->prepare('SELECT * FROM empleados WHERE id = ?');
+                $stmt->bind_param('i', $id);
+                $stmt->execute();
+                $empleado = $stmt->get_result()->fetch_assoc();
+                require_once __DIR__ . '/../views/empleados/editar.php';
+                return;
+            }
+
             $nombre = trim($_POST['nombre'] ?? '');
             $departamento = trim($_POST['departamento'] ?? '');
             $rol = trim($_POST['rol'] ?? '');
@@ -71,14 +87,19 @@ class EmpleadoController {
     public function eliminar() {
         // Elimina un empleado por id.
         $id = (int) ($_GET['id'] ?? 0);
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+            redirect_to(BASE_URL . '?page=empleados');
+        }
+
+        require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=empleados');
+
         if ($id > 0) {
             $conn = get_db_connection();
             $stmt = $conn->prepare('DELETE FROM empleados WHERE id = ?');
             $stmt->bind_param('i', $id);
             $stmt->execute();
         }
-        header('Location: ' . BASE_URL . '?page=empleados');
-        exit;
+        redirect_to(BASE_URL . '?page=empleados');
     }
 }
 

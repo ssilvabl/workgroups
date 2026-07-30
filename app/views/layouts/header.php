@@ -29,7 +29,12 @@ if (!empty($_SESSION['tema'])) {
             <?php endif; ?>
             <?php if (isset($_SESSION['usuario_id'])): ?>
                 <li><a href="<?php echo BASE_URL; ?>?page=dashboard"><?php echo (($_SESSION['usuario_rol'] ?? '') === 'colaborador') ? 'Ajustes' : 'Dashboard'; ?></a></li>
-                <li><a href="<?php echo BASE_URL; ?>?page=logout" id="logoutLink">Cerrar Sesión <span class="logout-icon">⏻</span></a></li>
+                <li>
+                    <form method="POST" action="<?php echo BASE_URL; ?>?page=logout" style="display:inline;">
+                        <?php echo csrf_field(); ?>
+                        <button type="submit" id="logoutLink" style="background:none;border:none;color:inherit;padding:0;cursor:pointer;font:inherit;">Cerrar Sesión <span class="logout-icon">⏻</span></button>
+                    </form>
+                </li>
             <?php else: ?>
                 <li><a href="<?php echo BASE_URL; ?>?page=login">Iniciar Sesión</a></li>
             <?php endif; ?>

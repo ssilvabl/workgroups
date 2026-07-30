@@ -6,8 +6,6 @@ use Dompdf\Options;
 // Controlador de documentos: lista, crear, editar, borrar y descargar PDF.
 class DocumentoController {
     public function index() {
-        header('Content-Type: application/json');
-
         $ajax = $_GET['ajax'] ?? '';
         if ($ajax === 'list') {
             $this->listAjax();
@@ -20,8 +18,7 @@ class DocumentoController {
         } elseif ($ajax === 'delete') {
             $this->deleteAjax();
         } else {
-            echo json_encode(['success' => false, 'error' => 'Accion AJAX no valida']);
-            exit;
+            json_error('Accion AJAX no valida', 400);
         }
     }
 
@@ -49,6 +46,12 @@ class DocumentoController {
         $error = '';
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
+                $error = 'Solicitud no válida.';
+                require_once __DIR__ . '/../views/documentos/crear.php';
+                return;
+            }
+
             $nombre = trim($_POST['nombre'] ?? '');
             $area = trim($_POST['area'] ?? '');
             $fecha = trim($_POST['fecha'] ?? '');
@@ -94,6 +97,18 @@ class DocumentoController {
         $error = '';
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
+                $error = 'Solicitud no válida.';
+                $stmt = $conn->prepare('SELECT * FROM documentos WHERE id = ?');
+                $stmt->bind_param('i', $id);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                $documento = $res ? $res->fetch_assoc() : null;
+                $stmt->close();
+                require_once __DIR__ . '/../views/documentos/editar.php';
+                return;
+            }
+
             $nombre = trim($_POST['nombre'] ?? '');
             $area = trim($_POST['area'] ?? '');
             $fecha = trim($_POST['fecha'] ?? '');
@@ -129,6 +144,12 @@ class DocumentoController {
 
     public function eliminar() {
         $id = (int)($_GET['id'] ?? 0);
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !verify_csrf_token($_POST['csrf_token'] ?? '')) {
+            $_SESSION['mensaje'] = 'Solicitud no válida.';
+            header('Location: ' . BASE_URL . '?page=documentos');
+            exit;
+        }
+
         if ($id > 0) {
             $conn = get_db_connection();
             $stmt = $conn->prepare('DELETE FROM documentos WHERE id = ?');
@@ -169,8 +190,7 @@ class DocumentoController {
         $empresa_id = (int)($_SESSION['empresa_id'] ?? 0);
 
         if ($usuario_id <= 0) {
-            echo json_encode(['success' => false, 'error' => 'No autenticado']);
-            exit;
+            json_error('No autenticado', 401);
         }
 
         if ($usuario_rol === 'administrador') {
@@ -191,11 +211,11 @@ class DocumentoController {
             $isOwnCompanyDoc = ((string)($row['visibilidad'] ?? '') === 'empresa') && ((int)($row['empresa_id'] ?? 0) === $empresa_id);
             $canEdit = $isAdmin || ($isEmpresa && $isOwnCompanyDoc);
             $row['can_edit'] = $canEdit;
+            $row['contenido_html'] = $this->sanitizeRichText((string) ($row['contenido_html'] ?? ''));
             $row['contenido_preview'] = $this->buildPreview($row['contenido_html'] ?? '');
         }
 
-        echo json_encode(['success' => true, 'documentos' => $rows]);
-        exit;
+        json_success(['documentos' => $rows]);
     }
 
     private function getAjax() {
@@ -206,22 +226,20 @@ class DocumentoController {
         $id = (int)($_GET['id'] ?? 0);
 
         if ($usuario_id <= 0 || $id <= 0) {
-            echo json_encode(['success' => false, 'error' => 'Parametros invalidos']);
-            exit;
+            json_error('Parametros invalidos', 400);
         }
 
         $doc = $this->findVisibleDocById($conn, $id);
         if (!$doc) {
-            echo json_encode(['success' => false, 'error' => 'Documento no encontrado']);
-            exit;
+            json_error('Documento no encontrado', 404);
         }
 
         $isAdmin = ($usuario_rol === 'administrador');
         $isEmpresa = ($usuario_rol === 'empresa');
         $isOwnCompanyDoc = ((string)($doc['visibilidad'] ?? '') === 'empresa') && ((int)($doc['empresa_id'] ?? 0) === $empresa_id);
         $doc['can_edit'] = $isAdmin || ($isEmpresa && $isOwnCompanyDoc);
-        echo json_encode(['success' => true, 'documento' => $doc]);
-        exit;
+        $doc['contenido_html'] = $this->sanitizeRichText((string) ($doc['contenido_html'] ?? ''));
+        json_success(['documento' => $doc]);
     }
 
     private function createAjax() {
@@ -231,10 +249,7 @@ class DocumentoController {
         $creador_nombre = $_SESSION['usuario_nombre'] ?? 'Usuario';
         $empresa_id = (int)($_SESSION['empresa_id'] ?? 1);
 
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            echo json_encode(['success' => false, 'error' => 'Metodo no permitido']);
-            exit;
-        }
+        require_post_csrf_or_json($_POST['csrf_token'] ?? '');
 
         $nombre = trim($_POST['nombre'] ?? '');
         $area = trim($_POST['area'] ?? '');
@@ -243,8 +258,7 @@ class DocumentoController {
         $contenido_html = $this->sanitizeRichText($_POST['contenido_html'] ?? '');
 
         if ($nombre === '' || $area === '' || $fecha === '') {
-            echo json_encode(['success' => false, 'error' => 'Nombre, area y fecha son obligatorios']);
-            exit;
+            json_error('Nombre, area y fecha son obligatorios', 422);
         }
 
         if ($usuario_rol !== 'administrador') {
@@ -252,8 +266,7 @@ class DocumentoController {
         }
 
         if ($usuario_rol === 'colaborador') {
-            echo json_encode(['success' => false, 'error' => 'No tienes permisos para crear documentos']);
-            exit;
+            json_error('No tienes permisos para crear documentos', 403);
         }
 
         if (!in_array($visibilidad, ['workgroup', 'empresa'], true)) {
@@ -262,8 +275,7 @@ class DocumentoController {
 
         $stmt = $conn->prepare('INSERT INTO documentos (nombre, area, fecha, contenido_html, visibilidad, empresa_id, creado_por_id, creado_por_nombre) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
         if (!$stmt) {
-            echo json_encode(['success' => false, 'error' => 'Error en consulta: ' . $conn->error]);
-            exit;
+            json_error('Error en consulta: ' . $conn->error, 500);
         }
 
         $stmt->bind_param('sssssiis', $nombre, $area, $fecha, $contenido_html, $visibilidad, $empresa_id, $usuario_id, $creador_nombre);
@@ -272,12 +284,10 @@ class DocumentoController {
         $stmt->close();
 
         if (!$ok) {
-            echo json_encode(['success' => false, 'error' => 'No se pudo crear el documento']);
-            exit;
+            json_error('No se pudo crear el documento', 500);
         }
 
-        echo json_encode(['success' => true, 'id' => $newId]);
-        exit;
+        json_success(['id' => $newId]);
     }
 
     private function updateAjax() {
@@ -287,20 +297,15 @@ class DocumentoController {
         $empresa_id = (int)($_SESSION['empresa_id'] ?? 0);
         $id = (int)($_GET['id'] ?? 0);
 
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            echo json_encode(['success' => false, 'error' => 'Metodo no permitido']);
-            exit;
-        }
+        require_post_csrf_or_json($_POST['csrf_token'] ?? '');
 
         if ($id <= 0) {
-            echo json_encode(['success' => false, 'error' => 'Documento invalido']);
-            exit;
+            json_error('Documento invalido', 400);
         }
 
         $doc = $this->findVisibleDocById($conn, $id);
         if (!$doc) {
-            echo json_encode(['success' => false, 'error' => 'Documento no encontrado']);
-            exit;
+            json_error('Documento no encontrado', 404);
         }
 
         $isAdmin = ($usuario_rol === 'administrador');
@@ -308,8 +313,7 @@ class DocumentoController {
         $isOwnCompanyDoc = ((string)($doc['visibilidad'] ?? '') === 'empresa') && ((int)($doc['empresa_id'] ?? 0) === $empresa_id);
         $canEdit = $isAdmin || ($isEmpresa && $isOwnCompanyDoc);
         if (!$canEdit) {
-            echo json_encode(['success' => false, 'error' => 'No tienes permisos para editar este documento']);
-            exit;
+            json_error('No tienes permisos para editar este documento', 403);
         }
 
         $nombre = trim($_POST['nombre'] ?? '');
@@ -319,8 +323,7 @@ class DocumentoController {
         $contenido_html = $this->sanitizeRichText($_POST['contenido_html'] ?? '');
 
         if ($nombre === '' || $area === '' || $fecha === '') {
-            echo json_encode(['success' => false, 'error' => 'Nombre, area y fecha son obligatorios']);
-            exit;
+            json_error('Nombre, area y fecha son obligatorios', 422);
         }
 
         if ($usuario_rol !== 'administrador') {
@@ -332,8 +335,7 @@ class DocumentoController {
 
         $stmt = $conn->prepare('UPDATE documentos SET nombre = ?, area = ?, fecha = ?, contenido_html = ?, visibilidad = ? WHERE id = ?');
         if (!$stmt) {
-            echo json_encode(['success' => false, 'error' => 'Error en consulta: ' . $conn->error]);
-            exit;
+            json_error('Error en consulta: ' . $conn->error, 500);
         }
 
         $stmt->bind_param('sssssi', $nombre, $area, $fecha, $contenido_html, $visibilidad, $id);
@@ -341,12 +343,10 @@ class DocumentoController {
         $stmt->close();
 
         if (!$ok) {
-            echo json_encode(['success' => false, 'error' => 'No se pudo actualizar el documento']);
-            exit;
+            json_error('No se pudo actualizar el documento', 500);
         }
 
-        echo json_encode(['success' => true]);
-        exit;
+        json_success();
     }
 
     private function deleteAjax() {
@@ -356,20 +356,15 @@ class DocumentoController {
         $empresa_id = (int)($_SESSION['empresa_id'] ?? 0);
         $id = (int)($_GET['id'] ?? 0);
 
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            echo json_encode(['success' => false, 'error' => 'Metodo no permitido']);
-            exit;
-        }
+        require_post_csrf_or_json($_POST['csrf_token'] ?? '');
 
         if ($id <= 0) {
-            echo json_encode(['success' => false, 'error' => 'Documento invalido']);
-            exit;
+            json_error('Documento invalido', 400);
         }
 
         $doc = $this->findVisibleDocById($conn, $id);
         if (!$doc) {
-            echo json_encode(['success' => false, 'error' => 'Documento no encontrado']);
-            exit;
+            json_error('Documento no encontrado', 404);
         }
 
         $isAdmin = ($usuario_rol === 'administrador');
@@ -377,14 +372,12 @@ class DocumentoController {
         $isOwnCompanyDoc = ((string)($doc['visibilidad'] ?? '') === 'empresa') && ((int)($doc['empresa_id'] ?? 0) === $empresa_id);
         $canDelete = $isAdmin || ($isEmpresa && $isOwnCompanyDoc);
         if (!$canDelete) {
-            echo json_encode(['success' => false, 'error' => 'No tienes permisos para eliminar este documento']);
-            exit;
+            json_error('No tienes permisos para eliminar este documento', 403);
         }
 
         $stmt = $conn->prepare('DELETE FROM documentos WHERE id = ?');
         if (!$stmt) {
-            echo json_encode(['success' => false, 'error' => 'Error en consulta: ' . $conn->error]);
-            exit;
+            json_error('Error en consulta: ' . $conn->error, 500);
         }
 
         $stmt->bind_param('i', $id);
@@ -392,12 +385,10 @@ class DocumentoController {
         $stmt->close();
 
         if (!$ok) {
-            echo json_encode(['success' => false, 'error' => 'No se pudo eliminar el documento']);
-            exit;
+            json_error('No se pudo eliminar el documento', 500);
         }
 
-        echo json_encode(['success' => true]);
-        exit;
+        json_success();
     }
 
     private function findVisibleDocById(mysqli $conn, int $id) {

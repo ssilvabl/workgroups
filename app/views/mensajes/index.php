@@ -29,6 +29,7 @@
 
         <h3 style="margin-top: 1.5rem;">Crear grupo</h3>
         <form method="POST" action="<?php echo BASE_URL; ?>?page=mensajes&action=crear_grupo">
+            <?php echo csrf_field(); ?>
             <div class="form-group">
                 <label>Nombre del grupo</label>
                 <input type="text" name="group_nombre" required>
@@ -95,6 +96,7 @@
         </div>
 
         <form method="POST" action="<?php echo BASE_URL; ?>?page=mensajes&action=enviar" class="social-form" id="chatForm" style="display:flex; gap:8px; align-items:center; margin-top:1rem;">
+            <?php echo csrf_field(); ?>
             <input type="text" name="contenido" id="contenidoInput" placeholder="Escribe un mensaje..." required style="flex:1; padding:8px;">
             <input type="hidden" name="chat_type" value="<?php echo htmlspecialchars(($accion ?? '') === 'grupo' ? 'group' : ((($accion ?? '') === 'chat') ? 'private' : 'general')); ?>">
             <input type="hidden" name="chat_id" value="<?php echo htmlspecialchars($grupo['id'] ?? 0); ?>">
@@ -133,9 +135,16 @@
                         list.forEach(u => {
                             const li = document.createElement('li');
                             const a = document.createElement('a');
+                            const strong = document.createElement('strong');
+                            const span = document.createElement('span');
                             const ids = [<?php echo (int)($_SESSION['usuario_id'] ?? 0); ?>, u.id].sort((a,b)=>a-b).join('-');
                             a.href = '<?php echo BASE_URL; ?>?page=mensajes&action=chat&chat_key=' + encodeURIComponent(ids);
-                            a.innerHTML = '<strong>' + (u.nombre_completo || u.correo) + '</strong><span style="margin-left:8px;color:#666;">' + (u.correo || '') + '</span>';
+                            strong.textContent = u.nombre_completo || u.correo || 'Usuario';
+                            span.style.marginLeft = '8px';
+                            span.style.color = '#666';
+                            span.textContent = u.correo || '';
+                            a.appendChild(strong);
+                            a.appendChild(span);
                             li.appendChild(a);
                             privateList.appendChild(li);
                         });
@@ -168,8 +177,20 @@
                 article.style.justifyContent = 'flex-end';
                 article.style.marginBottom = '10px';
                 const inner = document.createElement('div');
+                const author = document.createElement('strong');
+                const message = document.createElement('p');
+                const timestamp = document.createElement('small');
                 inner.style.maxWidth = '80%';
-                inner.innerHTML = '<strong>' + data.usuario + '</strong>' + '<p style="background:#dcf8c6; padding:8px; border-radius:8px; margin:6px 0;">' + data.contenido + '</p>' + '<small>' + data.fecha + '</small>';
+                author.textContent = data.usuario || 'Usuario';
+                message.style.background = '#dcf8c6';
+                message.style.padding = '8px';
+                message.style.borderRadius = '8px';
+                message.style.margin = '6px 0';
+                message.innerHTML = data.contenido || '';
+                timestamp.textContent = data.fecha || '';
+                inner.appendChild(author);
+                inner.appendChild(message);
+                inner.appendChild(timestamp);
                 article.appendChild(inner);
                 feed.appendChild(article);
                 form.reset();

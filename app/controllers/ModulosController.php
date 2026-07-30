@@ -6,6 +6,10 @@ class ModulosController {
     // Controlador para secciones extra del dashboard.
     // Aquí están departamentos, publicaciones, analíticas y configuración.
     public function departamentos() {
+        if (!is_admin()) {
+            redirect_to(BASE_URL . '?page=dashboard');
+        }
+
         $action = $_GET['action'] ?? 'listar';
         if ($action === 'crear') {
             $this->crearDepartamento();
@@ -29,6 +33,8 @@ class ModulosController {
     private function crearDepartamento() {
         // Maneja el formulario para crear un departamento nuevo.
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=departamentos');
+
             $nombre = trim($_POST['nombre'] ?? '');
             $responsable = trim($_POST['responsable'] ?? '');
             $estado = trim($_POST['estado'] ?? 'Activo');
@@ -37,9 +43,7 @@ class ModulosController {
                 $stmt = $conn->prepare('INSERT INTO departamentos (nombre, responsable, estado, empresa_id) VALUES (?, ?, ?, 1)');
                 $stmt->bind_param('sss', $nombre, $responsable, $estado);
                 $stmt->execute();
-                $_SESSION['mensaje'] = 'Departamento creado correctamente.';
-                header('Location: ' . BASE_URL . '?page=departamentos');
-                exit;
+                redirect_with_notice(BASE_URL . '?page=departamentos', 'Departamento creado correctamente.');
             }
         }
         require_once __DIR__ . '/../views/modulos/departamentos_form.php';
@@ -50,15 +54,15 @@ class ModulosController {
         $id = (int) ($_GET['id'] ?? 0);
         $conn = get_db_connection();
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=departamentos');
+
             $nombre = trim($_POST['nombre'] ?? '');
             $responsable = trim($_POST['responsable'] ?? '');
             $estado = trim($_POST['estado'] ?? 'Activo');
             $stmt = $conn->prepare('UPDATE departamentos SET nombre = ?, responsable = ?, estado = ? WHERE id = ?');
             $stmt->bind_param('sssi', $nombre, $responsable, $estado, $id);
             $stmt->execute();
-            $_SESSION['mensaje'] = 'Departamento actualizado correctamente.';
-            header('Location: ' . BASE_URL . '?page=departamentos');
-            exit;
+            redirect_with_notice(BASE_URL . '?page=departamentos', 'Departamento actualizado correctamente.');
         }
 
         $stmt = $conn->prepare('SELECT * FROM departamentos WHERE id = ?');
@@ -70,15 +74,15 @@ class ModulosController {
 
     private function eliminarDepartamento() {
         // Borra un departamento por id.
-        $id = (int) ($_GET['id'] ?? 0);
+        $id = (int) ($_POST['id'] ?? 0);
+        require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=departamentos');
         if ($id > 0) {
             $conn = get_db_connection();
             $stmt = $conn->prepare('DELETE FROM departamentos WHERE id = ?');
             $stmt->bind_param('i', $id);
             $stmt->execute();
         }
-        header('Location: ' . BASE_URL . '?page=departamentos');
-        exit;
+        redirect_to(BASE_URL . '?page=departamentos');
     }
 
     public function publicaciones() {
@@ -98,6 +102,8 @@ class ModulosController {
 
         // Handle create inline (POST)
         if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'listar') {
+            require_post_csrf_or_json($_POST['csrf_token'] ?? '');
+
             $titulo = trim($_POST['titulo'] ?? '');
             $contenido = trim($_POST['contenido'] ?? '');
             $categoria = trim($_POST['categoria'] ?? 'General');
@@ -116,8 +122,7 @@ class ModulosController {
         }
 
         // Redirige a Inicio
-        header('Location: ' . BASE_URL . '?page=inicio');
-        exit;
+        redirect_to(BASE_URL . '?page=inicio');
     }
 
     private function crearPublicacion() {
@@ -157,16 +162,15 @@ class ModulosController {
         $currentRole = $_SESSION['usuario_rol'] ?? '';
         if (!$owner || ($owner['creado_por_id'] != $currentUserId && $currentRole !== 'administrador')) {
             if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-                header('Content-Type: application/json');
-                echo json_encode(['success' => false, 'error' => 'No tienes permiso']);
+                json_error('No tienes permiso', 403);
             } else {
-                $_SESSION['mensaje'] = 'No tienes permiso para editar esta publicación.';
-                header('Location: ' . BASE_URL . '?page=inicio');
+                redirect_with_notice(BASE_URL . '?page=inicio', 'No tienes permiso para editar esta publicación.');
             }
-            exit;
         }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            require_post_csrf_or_json($_POST['csrf_token'] ?? '');
+
             $titulo = trim($_POST['titulo'] ?? '');
             $contenido = trim($_POST['contenido'] ?? '');
             $categoria = trim($_POST['categoria'] ?? 'General');
@@ -175,13 +179,9 @@ class ModulosController {
                 $stmt->bind_param('sssi', $titulo, $contenido, $categoria, $id);
                 $stmt->execute();
                 $stmt->close();
-                header('Content-Type: application/json');
-                echo json_encode(['success' => true, 'message' => 'Publicación actualizada']);
-                exit;
+                json_success(['message' => 'Publicación actualizada']);
             }
-            header('Content-Type: application/json');
-            echo json_encode(['success' => false, 'error' => 'Datos incompletos']);
-            exit;
+            json_error('Datos incompletos', 422);
         }
 
         // GET request: return JSON with publication data
@@ -191,13 +191,10 @@ class ModulosController {
         $publicacion = $stmt->get_result()->fetch_assoc();
         $stmt->close();
         if ($publicacion) {
-            header('Content-Type: application/json');
-            echo json_encode($publicacion);
+            json_response($publicacion);
         } else {
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'No encontrada']);
+            json_error('No encontrada', 404);
         }
-        exit;
     }
 
     private function eliminarPublicacion() {
@@ -211,18 +208,16 @@ class ModulosController {
         $stmt->close();
         $currentUserId = $_SESSION['usuario_id'] ?? null;
         $currentRole = $_SESSION['usuario_rol'] ?? '';
+        require_post_csrf_or_json($_POST['csrf_token'] ?? '');
         if ($owner && ($owner['creado_por_id'] == $currentUserId || $currentRole === 'administrador')) {
             $stmt = $conn->prepare('DELETE FROM publicaciones WHERE id = ?');
             $stmt->bind_param('i', $id);
             $stmt->execute();
             $stmt->close();
-            header('Content-Type: application/json');
-            echo json_encode(['success' => true]);
+            json_success();
         } else {
-            header('Content-Type: application/json');
-            echo json_encode(['success' => false, 'error' => 'No tienes permiso']);
+            json_error('No tienes permiso', 403);
         }
-        exit;
     }
 
     public function analiticas() {
@@ -298,7 +293,7 @@ class ModulosController {
     public function usuarios() {
         // Verificación de rol: solo administradores pueden gestionar usuarios.
         if (!is_admin()) {
-            header('Location: ' . BASE_URL . '?page=dashboard'); exit;
+            redirect_to(BASE_URL . '?page=dashboard');
         }
         $action = $_GET['action'] ?? 'listar';
         $conn = get_db_connection();
@@ -358,6 +353,7 @@ class ModulosController {
 
         if ($action === 'eliminar') {
             $id = (int)($_GET['id'] ?? 0);
+            require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=usuarios');
             if ($id > 0) {
                 $stmt = $conn->prepare('DELETE FROM usuarios WHERE id = ?');
                 $stmt->bind_param('i', $id);
@@ -365,11 +361,12 @@ class ModulosController {
                 require_once __DIR__ . '/../helpers.php';
                 log_activity($_SESSION['usuario_id'], $_SESSION['usuario_nombre'] ?? '', 'Eliminó usuario', 'ID: ' . $id);
             }
-            header('Location: ' . BASE_URL . '?page=usuarios'); exit;
+            redirect_to(BASE_URL . '?page=usuarios');
         }
 
         if ($action === 'toggle') {
             $id = (int)($_GET['id'] ?? 0);
+            require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=usuarios');
             if ($id > 0) {
                 $stmt = $conn->prepare('SELECT estado FROM usuarios WHERE id = ? LIMIT 1');
                 $stmt->bind_param('i', $id);
@@ -382,11 +379,12 @@ class ModulosController {
                 require_once __DIR__ . '/../helpers.php';
                 log_activity($_SESSION['usuario_id'], $_SESSION['usuario_nombre'] ?? '', 'Cambiò estado de usuario', 'ID: ' . $id . ' -> ' . $new);
             }
-            header('Location: ' . BASE_URL . '?page=usuarios'); exit;
+            redirect_to(BASE_URL . '?page=usuarios');
         }
 
         if ($action === 'reset') {
             $id = (int)($_GET['id'] ?? 0);
+            require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=usuarios');
             if ($id > 0) {
                 $newPass = password_hash('changeme123', PASSWORD_DEFAULT);
                 $stmt = $conn->prepare('UPDATE usuarios SET password = ? WHERE id = ?');
@@ -396,7 +394,7 @@ class ModulosController {
                 require_once __DIR__ . '/../helpers.php';
                 log_activity($_SESSION['usuario_id'], $_SESSION['usuario_nombre'] ?? '', 'Reinició contraseña', 'ID: ' . $id);
             }
-            header('Location: ' . BASE_URL . '?page=usuarios'); exit;
+            redirect_to(BASE_URL . '?page=usuarios');
         }
 
         // Lista por defecto

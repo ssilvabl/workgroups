@@ -18,19 +18,23 @@ class Documento {
     }
     
     public function listar($empresa_id) {
-        $sql = "SELECT * FROM $this->table WHERE empresa_id = $empresa_id ORDER BY fecha_creacion DESC";
-        return $this->conn->query($sql);
+        $stmt = $this->conn->prepare("SELECT * FROM {$this->table} WHERE empresa_id = ? ORDER BY fecha_creacion DESC");
+        $stmt->bind_param('i', $empresa_id);
+        $stmt->execute();
+        return $stmt->get_result();
     }
     
     public function obtener($id) {
-        $sql = "SELECT * FROM $this->table WHERE id = $id";
-        return $this->conn->query($sql)->fetch_assoc();
+        $stmt = $this->conn->prepare("SELECT * FROM {$this->table} WHERE id = ?");
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        return $stmt->get_result()->fetch_assoc();
     }
     
     public function crear() {
-        $sql = "INSERT INTO $this->table (nombre, area, ruta_archivo, fecha_creacion, empresa_id)
-                VALUES ('$this->nombre', '$this->area', '$this->ruta_archivo', NOW(), $this->empresa_id)";
-        return $this->conn->query($sql);
+        $stmt = $this->conn->prepare("INSERT INTO {$this->table} (nombre, area, ruta_archivo, fecha_creacion, empresa_id) VALUES (?, ?, ?, NOW(), ?)");
+        $stmt->bind_param('sssi', $this->nombre, $this->area, $this->ruta_archivo, $this->empresa_id);
+        return $stmt->execute();
     }
 }
 

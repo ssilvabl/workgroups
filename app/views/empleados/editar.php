@@ -6,6 +6,7 @@
         <div class="alert alert-danger"><?php echo htmlspecialchars($error); ?></div>
     <?php endif; ?>
     <form method="POST">
+        <?php echo csrf_field(); ?>
         <div class="form-group">
             <label>Nombre</label>
             <input type="text" name="nombre" value="<?php echo htmlspecialchars($empleado['nombre'] ?? ''); ?>" required>

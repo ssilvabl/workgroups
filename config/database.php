@@ -4,6 +4,20 @@
 // Configura MySQL para que muestre errores en modo estricto.
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
+ini_set('session.use_strict_mode', '1');
+ini_set('session.use_only_cookies', '1');
+ini_set('session.cookie_httponly', '1');
+ini_set('session.gc_maxlifetime', '1800');
+if (PHP_SAPI !== 'cli') {
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
 // Configuración de la base de datos
 define('DB_HOST', '127.0.0.1');
 define('DB_USER', 'root');

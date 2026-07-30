@@ -2,8 +2,6 @@
 
 // Front controller: recibe todas las peticiones del navegador
 // y decide qué página o controlador debe ejecutarse.
-session_start();
-
 // Si la URL pide un archivo estático, no pasamos por el router.
 $requestUri = $_SERVER['REQUEST_URI'] ?? '/';
 if (preg_match('/\.(jpg|jpeg|png|gif|css|js|svg|ico)$/', $requestUri)) {
@@ -16,6 +14,13 @@ require_once dirname(__DIR__) . '/app/helpers.php';
 if (file_exists(dirname(__DIR__) . '/vendor/autoload.php')) {
     require_once dirname(__DIR__) . '/vendor/autoload.php';
 }
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+apply_security_headers();
+refresh_authenticated_session();
 
 // Enrutamiento simple: con page y action decidimos qué controlador usar.
 $request = isset($_GET['page']) ? $_GET['page'] : 'inicio';

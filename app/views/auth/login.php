@@ -6,17 +6,18 @@
         
         <?php if (isset($_SESSION['mensaje'])): ?>
             <div class="alert alert-success">
-                <?php echo $_SESSION['mensaje']; unset($_SESSION['mensaje']); ?>
+                <?php echo htmlspecialchars($_SESSION['mensaje']); unset($_SESSION['mensaje']); ?>
             </div>
         <?php endif; ?>
         
         <?php if (isset($error)): ?>
             <div class="alert alert-danger">
-                <?php echo $error; ?>
+                <?php echo htmlspecialchars($error); ?>
             </div>
         <?php endif; ?>
         
         <form method="POST">
+            <?php echo csrf_field(); ?>
             <div class="form-group">
                 <label for="email">Correo corporativo</label>
                 <input type="email" id="email" name="email" placeholder="correo@empresa.com" required>

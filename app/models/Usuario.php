@@ -20,24 +20,30 @@ class Usuario {
     }
     
     public function obtener($id) {
-        $sql = "SELECT * FROM $this->table WHERE id = $id";
-        return $this->conn->query($sql)->fetch_assoc();
+        $stmt = $this->conn->prepare("SELECT * FROM $this->table WHERE id = ?");
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        return $stmt->get_result()->fetch_assoc();
     }
     
     public function obtenerPorCorreo($correo) {
-        $sql = "SELECT * FROM $this->table WHERE correo = '$correo'";
-        return $this->conn->query($sql)->fetch_assoc();
+        $stmt = $this->conn->prepare("SELECT * FROM $this->table WHERE correo = ?");
+        $stmt->bind_param('s', $correo);
+        $stmt->execute();
+        return $stmt->get_result()->fetch_assoc();
     }
     
     public function crear() {
-        $sql = "INSERT INTO $this->table (nombre_empresa, nombre_completo, correo, contraseña, rol, plan, fecha_registro)
-                VALUES ('$this->nombre_empresa', '$this->nombre_completo', '$this->correo', '$this->contraseña', '$this->rol', '$this->plan', NOW())";
-        return $this->conn->query($sql);
+        $stmt = $this->conn->prepare("INSERT INTO $this->table (nombre_empresa, nombre_completo, correo, password, rol, plan, fecha_registro) VALUES (?, ?, ?, ?, ?, ?, NOW())");
+        $password = $this->contraseña;
+        $stmt->bind_param('ssssss', $this->nombre_empresa, $this->nombre_completo, $this->correo, $password, $this->rol, $this->plan);
+        return $stmt->execute();
     }
     
     public function actualizar() {
-        $sql = "UPDATE $this->table SET nombre_completo = '$this->nombre_completo', correo = '$this->correo' WHERE id = $this->id";
-        return $this->conn->query($sql);
+        $stmt = $this->conn->prepare("UPDATE $this->table SET nombre_completo = ?, correo = ? WHERE id = ?");
+        $stmt->bind_param('ssi', $this->nombre_completo, $this->correo, $this->id);
+        return $stmt->execute();
     }
 }
 

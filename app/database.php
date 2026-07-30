@@ -3,21 +3,52 @@
 // Funciones para crear la base de datos y las tablas si no existen.
 // También agrega columnas nuevas cuando faltan en tablas viejas.
 
+function normalize_sql_identifier($identifier) {
+    $identifier = trim((string) $identifier);
+    if ($identifier === '' || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $identifier)) {
+        throw new InvalidArgumentException('Identificador SQL no válido.');
+    }
+
+    return $identifier;
+}
+
+function quote_sql_identifier($identifier) {
+    return '`' . normalize_sql_identifier($identifier) . '`';
+}
+
 // Verifica si una tabla tiene una columna y la crea si no existe.
 function ensure_column($conn, $table, $column, $definition) {
-    $result = $conn->query("SHOW COLUMNS FROM `$table` LIKE '$column'");
-    if ($result && $result->num_rows === 0) {
-        $conn->query("ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+    $tableName = normalize_sql_identifier($table);
+    $columnName = normalize_sql_identifier($column);
+    $definition = trim((string) $definition);
+    if ($definition === '') {
+        return;
+    }
+
+    $stmt = $conn->prepare('SELECT COUNT(*) as total FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+    if (!$stmt) {
+        return;
+    }
+
+    $stmt->bind_param('ss', $tableName, $columnName);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if ((int) ($row['total'] ?? 0) === 0) {
+        $conn->query('ALTER TABLE ' . quote_sql_identifier($tableName) . ' ADD COLUMN ' . quote_sql_identifier($columnName) . ' ' . $definition);
     }
 }
 
 // Retorna true si la tabla no tiene registros.
 function is_table_empty($conn, $table) {
-    $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', (string) $table);
-    if ($safeTable === '') {
+    try {
+        $safeTable = normalize_sql_identifier($table);
+    } catch (InvalidArgumentException $e) {
         return true;
     }
-    $res = $conn->query("SELECT COUNT(*) as total FROM `$safeTable`");
+
+    $res = $conn->query('SELECT COUNT(*) as total FROM ' . quote_sql_identifier($safeTable));
     if (!$res) {
         return true;
     }
@@ -82,6 +113,7 @@ function ensure_schema() {
 
     ensure_column($conn, 'usuarios', 'estado', "VARCHAR(30) NOT NULL DEFAULT 'activo'");
     ensure_column($conn, 'usuarios', 'empresa_id', 'INT DEFAULT 1');
+    ensure_column($conn, 'usuarios', 'departamento_id', 'INT DEFAULT NULL');
 
     // Tabla de empleados.
     $conn->query("CREATE TABLE IF NOT EXISTS empleados (
@@ -95,6 +127,7 @@ function ensure_schema() {
     )");
     ensure_column($conn, 'empleados', 'correo', 'VARCHAR(150) DEFAULT NULL');
     ensure_column($conn, 'empleados', 'usuario_id', 'INT DEFAULT NULL');
+    ensure_column($conn, 'empleados', 'departamento_id', 'INT DEFAULT NULL');
 
     // Tabla de eventos.
     $conn->query("CREATE TABLE IF NOT EXISTS eventos (
@@ -173,6 +206,22 @@ function ensure_schema() {
     ensure_column($conn, 'mensajes', 'chat_id', 'INT DEFAULT NULL');
     ensure_column($conn, 'mensajes', 'destinatario_id', 'INT DEFAULT NULL');
     ensure_column($conn, 'mensajes', 'chat_key', 'VARCHAR(255) DEFAULT NULL');
+
+    // Tabla para registrar la última lectura por usuario y chat.
+    $conn->query("CREATE TABLE IF NOT EXISTS chat_lecturas (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        usuario_id INT NOT NULL,
+        chat_type VARCHAR(20) NOT NULL,
+        chat_key VARCHAR(255) NOT NULL,
+        chat_id INT DEFAULT NULL,
+        last_message_id INT NOT NULL DEFAULT 0,
+        last_read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_chat_lectura (usuario_id, chat_type, chat_key)
+    )");
+
+    $conn->query("ALTER TABLE chat_lecturas MODIFY chat_key VARCHAR(255) NOT NULL");
+    $conn->query("ALTER TABLE chat_lecturas DROP INDEX uq_chat_lectura");
+    $conn->query("ALTER TABLE chat_lecturas ADD UNIQUE KEY uq_chat_lectura (usuario_id, chat_type, chat_key)");
 
     // Tabla de grupos de chat.
     $conn->query("CREATE TABLE IF NOT EXISTS grupos (
@@ -255,12 +304,20 @@ function ensure_schema() {
         (2, 'Nova Labs', 'Empresa Demo', 'empresa@novalabs.com', '$empresaPassword', 'empresa', 'intermedio', 'activo'),
         (3, 'WorkGroups', 'Colaborador Demo', 'colaborador@workgroups.com', '$colabPassword', 'colaborador', 'inicio', 'activo')");
 
+    $conn->query("UPDATE usuarios SET empresa_id = 1 WHERE id = 1 AND empresa_id IS NULL");
+    $conn->query("UPDATE usuarios SET empresa_id = 2 WHERE id = 2 AND empresa_id IS NULL");
+    $conn->query("UPDATE usuarios SET empresa_id = 2 WHERE id = 3 AND empresa_id IS NULL");
+
     if (is_table_empty($conn, 'empleados')) {
         $conn->query("INSERT INTO empleados (id, nombre, departamento, rol, estado, empresa_id) VALUES
             (1, 'Ana López', 'Marketing', 'Administrador', 'Activo', 1),
             (2, 'Carlos Ramírez', 'TI', 'Empleado', 'Activo', 1),
             (3, 'Laura Gómez', 'RRHH', 'Empleado', 'Activo', 1)");
     }
+
+    $conn->query("UPDATE empleados SET departamento_id = 1 WHERE empresa_id = 1 AND departamento = 'Marketing' AND departamento_id IS NULL");
+    $conn->query("UPDATE empleados SET departamento_id = 2 WHERE empresa_id = 1 AND departamento = 'TI' AND departamento_id IS NULL");
+    $conn->query("UPDATE empleados SET departamento_id = 3 WHERE empresa_id = 1 AND departamento = 'RRHH' AND departamento_id IS NULL");
 
     $conn->query("INSERT IGNORE INTO eventos (id, nombre, descripcion, fecha, ubicacion, empresa_id, creado_por_id, creado_por_nombre) VALUES
         (1, 'Capacitación de Seguridad', 'Capacitación obligatoria', '2026-06-15 10:00:00', 'Sala Principal', 1, 1, 'Admin Demo'),
@@ -273,6 +330,11 @@ function ensure_schema() {
     $conn->query("INSERT IGNORE INTO mensajes (id, usuario, usuario_id, contenido, canal, chat_type, chat_id) VALUES
         (1, 'Juan Pérez', 3, '¿Quién asistirá a la capacitación de mañana?', 'General', 'general', NULL),
         (2, 'Andrea Ruiz', 3, 'Yo asistiré de forma virtual.', 'General', 'general', NULL)");
+
+    $conn->query("INSERT IGNORE INTO chat_lecturas (id, usuario_id, chat_type, chat_key, chat_id, last_message_id) VALUES
+        (1, 1, 'general', 'general', NULL, 0),
+        (2, 2, 'general', 'general', NULL, 0),
+        (3, 3, 'general', 'general', NULL, 0)");
 
     $conn->query("INSERT IGNORE INTO planes (id, nombre, precio, colaboradores, caracteristicas, cta_texto, cta_url, destacado, orden, activo) VALUES
         (1, 'Inicio', '$49.000', '5 - 20 colaboradores', 'Gestión básica de empleados\nHasta 100 documentos\nMensajería interna\nEventos ilimitados', 'Contactar Ventas', 'https://wa.me/573127266929?text=Hola,%20estoy%20interesado%20en%20el%20plan%20Inicio', 0, 1, 1),

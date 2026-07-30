@@ -7,6 +7,7 @@
 
     <div class="card" style="max-width:700px;">
         <form method="POST" action="<?php echo BASE_URL; ?>?page=dashboard&section=perfil">
+            <?php echo csrf_field(); ?>
             <div class="form-group">
                 <label>Nombre de empresa</label>
                 <input type="text" name="nombre_empresa" value="<?php echo htmlspecialchars($config['nombre_empresa'] ?? ''); ?>">
@@ -42,6 +43,7 @@
     <div class="card" style="margin-bottom:1rem;">
         <h3>Crear solicitud</h3>
         <form method="POST" action="<?php echo BASE_URL; ?>?page=dashboard&section=soporte">
+            <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="crear">
             <div class="form-group">
                 <label>Asunto</label>
@@ -89,6 +91,7 @@
                         <td>
                             <?php if ($canCancel): ?>
                                 <form method="POST" action="<?php echo BASE_URL; ?>?page=dashboard&section=soporte" onsubmit="return confirm('¿Cancelar esta solicitud?');">
+                                    <?php echo csrf_field(); ?>
                                     <input type="hidden" name="action" value="cancelar">
                                     <input type="hidden" name="solicitud_id" value="<?php echo (int)$solicitud['id']; ?>">
                                     <button class="btn" style="background:#dc3545;color:#fff;padding:0.25rem 0.6rem;font-size:0.8rem;">Cancelar</button>
