@@ -90,6 +90,70 @@ class ModulosController {
         $action = $_GET['action'] ?? 'listar';
         $conn = get_db_connection();
 
+        if ($action === 'list') {
+            if (!isset($_SESSION['usuario_id'])) {
+                json_error('No autorizado', 401);
+            }
+
+            $limit = (int) ($_GET['limit'] ?? 5);
+            if ($limit <= 0 || $limit > 20) {
+                $limit = 5;
+            }
+
+            $offset = (int) ($_GET['offset'] ?? 0);
+            if ($offset < 0) {
+                $offset = 0;
+            }
+
+            $scope = trim((string) ($_GET['scope'] ?? 'todas'));
+            if (!in_array($scope, ['todas', 'propias'], true)) {
+                $scope = 'todas';
+            }
+
+            $publicaciones = [];
+            if ($scope === 'propias') {
+                $stmt = $conn->prepare('SELECT id, titulo, contenido, categoria, empresa_id, creado_por_id, creado_por_nombre, fecha_creacion FROM publicaciones WHERE creado_por_id = ? ORDER BY fecha_creacion DESC, id DESC LIMIT ? OFFSET ?');
+                $stmt->bind_param('iii', $_SESSION['usuario_id'], $limit, $offset);
+                $stmt->execute();
+                $result = $stmt->get_result();
+                while ($row = $result->fetch_assoc()) {
+                    $publicaciones[] = $row;
+                }
+                $stmt->close();
+
+                $stmtCount = $conn->prepare('SELECT COUNT(*) AS total FROM publicaciones WHERE creado_por_id = ?');
+                $stmtCount->bind_param('i', $_SESSION['usuario_id']);
+                $stmtCount->execute();
+                $total = (int) ($stmtCount->get_result()->fetch_assoc()['total'] ?? 0);
+                $stmtCount->close();
+            } else {
+                $stmt = $conn->prepare('SELECT id, titulo, contenido, categoria, empresa_id, creado_por_id, creado_por_nombre, fecha_creacion FROM publicaciones ORDER BY fecha_creacion DESC, id DESC LIMIT ? OFFSET ?');
+                $stmt->bind_param('ii', $limit, $offset);
+                $stmt->execute();
+                $result = $stmt->get_result();
+                while ($row = $result->fetch_assoc()) {
+                    $publicaciones[] = $row;
+                }
+                $stmt->close();
+
+                $total = (int) ($conn->query('SELECT COUNT(*) AS total FROM publicaciones')->fetch_assoc()['total'] ?? 0);
+            }
+
+            $nextOffset = $offset + count($publicaciones);
+            json_success([
+                'publicaciones' => $publicaciones,
+                'offset' => $nextOffset,
+                'has_more' => $nextOffset < $total,
+                'total_count' => $total,
+                'scope' => $scope,
+            ]);
+        }
+
+        if ($action === 'markSeen') {
+            $this->markPublicacionesSeen();
+            return;
+        }
+
         // Handle editar/eliminar via AJAX
         if ($action === 'editar') {
             $this->editarPublicacion();
@@ -114,11 +178,20 @@ class ModulosController {
                 $creador_nombre = $_SESSION['usuario_nombre'] ?? 'Usuario';
                 $stmt->bind_param('sssiis', $titulo, $contenido, $categoria, $empresa_id, $creador_id, $creador_nombre);
                 $stmt->execute();
+                $insertId = (int) $stmt->insert_id;
                 $stmt->close();
                 require_once __DIR__ . '/../helpers.php';
                 log_activity($_SESSION['usuario_id'] ?? null, $_SESSION['usuario_nombre'] ?? '', 'Creó publicación', $titulo);
+
+                $stmt = $conn->prepare('SELECT id, titulo, contenido, categoria, empresa_id, creado_por_id, creado_por_nombre, fecha_creacion FROM publicaciones WHERE id = ? LIMIT 1');
+                $stmt->bind_param('i', $insertId);
+                $stmt->execute();
+                $newPub = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+
+                json_success(['publicacion' => $newPub]);
             }
-            return;
+            json_error('Datos incompletos', 422);
         }
 
         // Redirige a Inicio
@@ -147,6 +220,22 @@ class ModulosController {
             }
         }
         require_once __DIR__ . '/../views/modulos/publicaciones_form.php';
+    }
+
+    private function markPublicacionesSeen() {
+        require_post_csrf_or_json($_POST['csrf_token'] ?? '');
+
+        $usuario_id = (int) ($_SESSION['usuario_id'] ?? 0);
+        if ($usuario_id <= 0) {
+            json_error('No autorizado', 401);
+        }
+
+        $conn = get_db_connection();
+        $row = $conn->query('SELECT COALESCE(MAX(id), 0) AS max_id FROM publicaciones');
+        $maxId = $row ? (int) ($row->fetch_assoc()['max_id'] ?? 0) : 0;
+        set_section_last_seen_id($conn, $usuario_id, 'publicaciones', $maxId);
+
+        json_success(['last_seen_item_id' => $maxId]);
     }
 
     private function editarPublicacion() {
@@ -298,21 +387,39 @@ class ModulosController {
         $action = $_GET['action'] ?? 'listar';
         $conn = get_db_connection();
 
+        $empresas = [];
+        $empresasQuery = $conn->query("SELECT id, nombre_empresa, nombre_completo, correo, estado FROM usuarios WHERE rol = 'empresa' ORDER BY nombre_empresa ASC");
+        if ($empresasQuery) {
+            $empresas = $empresasQuery->fetch_all(MYSQLI_ASSOC);
+        }
+
         if ($action === 'crear') {
             if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $nombre = trim($_POST['nombre_completo'] ?? '');
                 $email = trim($_POST['correo'] ?? '');
                 $password = trim($_POST['password'] ?? '');
                 $rol = trim($_POST['rol'] ?? 'colaborador');
+                $empresaId = (int) ($_POST['empresa_id'] ?? 0);
                 // Validación básica
                 if ($nombre !== '' && $email !== '' && $password !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
                     $hash = password_hash($password, PASSWORD_DEFAULT);
-                    $stmt = $conn->prepare('INSERT INTO usuarios (nombre_empresa, nombre_completo, correo, password, rol, plan, estado) VALUES (?, ?, ?, ?, ?, ?, ?)');
                     $nombre_empresa = '';
                     $plan = 'inicio';
                     $estado = 'activo';
-                    $stmt->bind_param('sssssss', $nombre_empresa, $nombre, $email, $hash, $rol, $plan, $estado);
+
+                    if ($rol === 'empresa' && $empresaId > 0) {
+                        $empresaStmt = $conn->prepare('SELECT nombre_empresa FROM usuarios WHERE id = ? AND rol = ? LIMIT 1');
+                        $empresaStmt->bind_param('is', $empresaId, $rol);
+                        $empresaStmt->execute();
+                        $empresaRow = $empresaStmt->get_result()->fetch_assoc();
+                        $nombre_empresa = $empresaRow['nombre_empresa'] ?? '';
+                    }
+
+                    $stmt = $conn->prepare('INSERT INTO usuarios (nombre_empresa, nombre_completo, correo, password, rol, plan, estado, empresa_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+                    $stmt->bind_param('sssssssi', $nombre_empresa, $nombre, $email, $hash, $rol, $plan, $estado, $empresaId);
                     $stmt->execute();
+                    $newUserId = (int) $conn->insert_id;
+                    ensure_user_chat_baselines($conn, $newUserId);
                     $_SESSION['mensaje'] = 'Usuario creado.';
                     // Log
                     require_once __DIR__ . '/../helpers.php';
@@ -332,10 +439,21 @@ class ModulosController {
                 $email = trim($_POST['correo'] ?? '');
                 $rol = trim($_POST['rol'] ?? 'colaborador');
                 $estado = trim($_POST['estado'] ?? 'activo');
+                $empresaId = (int) ($_POST['empresa_id'] ?? 0);
                 // Validación
                 if ($nombre !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                    $stmt = $conn->prepare('UPDATE usuarios SET nombre_completo = ?, correo = ?, rol = ?, estado = ? WHERE id = ?');
-                    $stmt->bind_param('ssssi', $nombre, $email, $rol, $estado, $id);
+                    if ($rol === 'empresa' && $empresaId > 0) {
+                        $empresaStmt = $conn->prepare('SELECT nombre_empresa FROM usuarios WHERE id = ? AND rol = ? LIMIT 1');
+                        $empresaStmt->bind_param('is', $empresaId, 'empresa');
+                        $empresaStmt->execute();
+                        $empresaRow = $empresaStmt->get_result()->fetch_assoc();
+                        $nombre_empresa = $empresaRow['nombre_empresa'] ?? '';
+                        $stmt = $conn->prepare('UPDATE usuarios SET nombre_completo = ?, correo = ?, rol = ?, estado = ?, nombre_empresa = ?, empresa_id = ? WHERE id = ?');
+                        $stmt->bind_param('ssssisi', $nombre, $email, $rol, $estado, $nombre_empresa, $empresaId, $id);
+                    } else {
+                        $stmt = $conn->prepare('UPDATE usuarios SET nombre_completo = ?, correo = ?, rol = ?, estado = ? WHERE id = ?');
+                        $stmt->bind_param('ssssi', $nombre, $email, $rol, $estado, $id);
+                    }
                     $stmt->execute();
                     $_SESSION['mensaje'] = 'Usuario actualizado.';
                     require_once __DIR__ . '/../helpers.php';

@@ -36,29 +36,30 @@ class SupportController {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $action = trim($_POST['action'] ?? '');
             $solicitud_id = (int)($_POST['solicitud_id'] ?? 0);
+            $observaciones = trim((string)($_POST['observaciones'] ?? ''));
 
             if ($solicitud_id > 0) {
                 if ($usuario_rol === 'administrador' && $action === 'update_estado') {
                     $nuevo_estado = trim($_POST['estado'] ?? 'Pendiente');
                     $allowed = ['Pendiente', 'En revisión', 'Completada'];
-                    if (in_array($nuevo_estado, $allowed, true)) {
-                        $stmt = $conn->prepare('UPDATE solicitudes SET estado = ? WHERE id = ?');
-                        $stmt->bind_param('si', $nuevo_estado, $solicitud_id);
+                    if (in_array($nuevo_estado, $allowed, true) && $observaciones !== '') {
+                        $stmt = $conn->prepare('UPDATE solicitudes SET estado = ?, observaciones = ? WHERE id = ?');
+                        $stmt->bind_param('ssi', $nuevo_estado, $observaciones, $solicitud_id);
                         $stmt->execute();
                         set_flash('solicitudes', 'Estado actualizado correctamente.');
                     }
                 }
 
                 if (($usuario_rol === 'empresa' || $usuario_rol === 'colaborador') && $action === 'cancelar') {
-                    // Solo puede cancelar solicitudes creadas por sí mismo.
+                    $observaciones = trim((string)($_POST['observaciones'] ?? ''));
                     $stmt_check = $conn->prepare('SELECT origen_id, estado FROM solicitudes WHERE id = ? LIMIT 1');
                     $stmt_check->bind_param('i', $solicitud_id);
                     $stmt_check->execute();
                     $row = $stmt_check->get_result()->fetch_assoc();
-                    if ($row && (int)$row['origen_id'] === $usuario_id && $row['estado'] !== 'Completada') {
+                    if ($row && (int)$row['origen_id'] === $usuario_id && $row['estado'] !== 'Completada' && $observaciones !== '') {
                         $estado_cancelado = 'Cancelada';
-                        $stmt_upd = $conn->prepare('UPDATE solicitudes SET estado = ? WHERE id = ?');
-                        $stmt_upd->bind_param('si', $estado_cancelado, $solicitud_id);
+                        $stmt_upd = $conn->prepare('UPDATE solicitudes SET estado = ?, observaciones = ? WHERE id = ?');
+                        $stmt_upd->bind_param('ssi', $estado_cancelado, $observaciones, $solicitud_id);
                         $stmt_upd->execute();
                         set_flash('solicitudes', 'Solicitud cancelada.');
                     }

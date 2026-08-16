@@ -16,13 +16,13 @@
             <p><strong>Ubicación:</strong> <?php echo htmlspecialchars($evento['ubicacion']); ?></p>
             <p><?php echo htmlspecialchars($evento['descripcion']); ?></p>
             <p><strong>Creado por:</strong> <?php echo htmlspecialchars($evento['creado_por_nombre'] ?: 'Desconocido'); ?></p>
-            <p style="margin-top: 1rem;">
-                <a href="<?php echo BASE_URL; ?>?page=eventos&action=editar&id=<?php echo (int)$evento['id']; ?>">Editar</a> |
+            <div class="table-actions" style="margin-top: 1rem;">
+                <a href="<?php echo BASE_URL; ?>?page=eventos&action=editar&id=<?php echo (int)$evento['id']; ?>" class="btn btn-secondary btn-sm">Editar</a>
                 <form method="POST" action="<?php echo BASE_URL; ?>?page=eventos&action=eliminar&id=<?php echo (int)$evento['id']; ?>" style="display:inline;" onsubmit="return confirm('¿Eliminar este evento?');">
                     <?php echo csrf_field(); ?>
-                    <button type="submit" class="btn btn-secondary" style="background:#dc3545;color:#fff;padding:0.25rem 0.6rem;font-size:0.85rem;">Eliminar</button>
+                    <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
                 </form>
-            </p>
+            </div>
         </div>
     <?php endforeach; ?>
 </div>

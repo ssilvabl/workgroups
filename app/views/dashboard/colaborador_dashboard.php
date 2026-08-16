@@ -1,6 +1,7 @@
 <?php require_once dirname(__DIR__) . '/layouts/header.php'; ?>
 <?php $colaboradorSection = $colaboradorSection ?? 'perfil'; ?>
 
+<div class="home-fluid-shell">
 <div class="dashboard-layout">
     <aside class="sidebar">
         <h3 style="color: white;">Ajustes</h3>
@@ -11,6 +12,7 @@
     <div class="main-content" id="colaboradorContent">
         <?php require __DIR__ . '/colaborador_sections.php'; ?>
     </div>
+</div>
 </div>
 
 <script>

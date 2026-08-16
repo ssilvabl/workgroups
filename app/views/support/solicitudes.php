@@ -55,15 +55,18 @@
                             <td><?php echo htmlspecialchars($solicitud['fecha_creacion']); ?></td>
                             <td>
                                 <?php if (($_SESSION['usuario_rol'] ?? '') === 'administrador'): ?>
-                                    <form method="POST" style="display:flex;gap:0.4rem;align-items:center;">
+                                    <form method="POST" style="display:flex;gap:0.4rem;align-items:flex-start;flex-wrap:wrap;">
                                         <input type="hidden" name="action" value="update_estado">
                                         <input type="hidden" name="solicitud_id" value="<?php echo (int)$solicitud['id']; ?>">
-                                        <select name="estado" style="padding:0.25rem;">
-                                            <option value="Pendiente" <?php echo ($estado === 'Pendiente') ? 'selected' : ''; ?>>Pendiente</option>
-                                            <option value="En revisión" <?php echo ($estado === 'En revisión') ? 'selected' : ''; ?>>En revisión</option>
-                                            <option value="Completada" <?php echo ($estado === 'Completada') ? 'selected' : ''; ?>>Completada</option>
-                                        </select>
-                                        <button class="btn btn-primary" style="padding:0.25rem 0.6rem;font-size:0.8rem;">Guardar</button>
+                                        <div style="display:flex;flex-direction:column;gap:0.25rem;min-width:180px;">
+                                            <select name="estado" style="padding:0.25rem;">
+                                                <option value="Pendiente" <?php echo ($estado === 'Pendiente') ? 'selected' : ''; ?>>Pendiente</option>
+                                                <option value="En revisión" <?php echo ($estado === 'En revisión') ? 'selected' : ''; ?>>En revisión</option>
+                                                <option value="Completada" <?php echo ($estado === 'Completada') ? 'selected' : ''; ?>>Completada</option>
+                                            </select>
+                                            <textarea name="observaciones" rows="2" placeholder="Observación requerida" required style="width:100%;min-width:180px;"><?php echo htmlspecialchars($solicitud['observaciones'] ?? ''); ?></textarea>
+                                        </div>
+                                        <button class="btn btn-primary btn-sm">Guardar</button>
                                     </form>
                                 <?php else: ?>
                                     <?php
@@ -72,10 +75,11 @@
                                         && ($estado !== 'Cancelada');
                                     ?>
                                     <?php if ($canCancel): ?>
-                                        <form method="POST" onsubmit="return confirm('¿Cancelar esta solicitud?');">
+                                        <form method="POST" style="display:flex;flex-direction:column;gap:0.35rem;align-items:flex-start;">
                                             <input type="hidden" name="action" value="cancelar">
                                             <input type="hidden" name="solicitud_id" value="<?php echo (int)$solicitud['id']; ?>">
-                                            <button class="btn" style="background:#dc3545;color:#fff;padding:0.25rem 0.6rem;font-size:0.8rem;">Cancelar</button>
+                                            <textarea name="observaciones" rows="2" placeholder="Observación requerida" required style="min-width:180px;"><?php echo htmlspecialchars($solicitud['observaciones'] ?? ''); ?></textarea>
+                                            <button class="btn btn-danger btn-sm">Cancelar</button>
                                         </form>
                                     <?php else: ?>
                                         <small style="color:#666;">Sin acciones</small>

@@ -19,18 +19,20 @@
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($departamentos as $departamento): ?>
+            <?php foreach (($departamentos ?? []) as $departamento): ?>
                 <tr>
                     <td><?php echo htmlspecialchars($departamento['nombre']); ?></td>
                     <td><?php echo htmlspecialchars($departamento['responsable'] ?? '-'); ?></td>
                     <td><?php echo htmlspecialchars($departamento['estado']); ?></td>
                     <td>
-                        <a href="<?php echo BASE_URL; ?>?page=departamentos&action=editar&id=<?php echo (int)$departamento['id']; ?>">Editar</a> |
+                        <div class="table-actions">
+                        <a href="<?php echo BASE_URL; ?>?page=departamentos&action=editar&id=<?php echo (int)$departamento['id']; ?>" class="btn btn-secondary btn-sm">Editar</a>
                         <form method="POST" action="<?php echo BASE_URL; ?>?page=departamentos&action=eliminar" style="display:inline;" onsubmit="return confirm('¿Eliminar este departamento?');">
                             <?php echo csrf_field(); ?>
                             <input type="hidden" name="id" value="<?php echo (int)$departamento['id']; ?>">
-                            <button type="submit" class="btn btn-link" style="padding:0;background:none;border:none;color:#0d6efd;cursor:pointer;">Eliminar</button>
+                            <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
                         </form>
+                        </div>
                     </td>
                 </tr>
             <?php endforeach; ?>

@@ -121,13 +121,14 @@
                         <td><?php echo htmlspecialchars($empleado['estado']); ?></td>
                         <td><?php echo htmlspecialchars($empleado['fecha_creacion']); ?></td>
                         <td>
-                            <button type="button" class="btn btn-secondary" data-action="edit-empleado" data-empleado="<?php echo $payload; ?>" style="padding:0.3rem 0.65rem;font-size:0.85rem;">Editar</button>
+                            <div class="table-actions">
+                            <button type="button" class="btn btn-secondary btn-sm" data-action="edit-empleado" data-empleado="<?php echo $payload; ?>">Editar</button>
                             <?php if (!empty($empleado['usuario_id'])): ?>
                                 <form method="POST" action="<?php echo BASE_URL; ?>?page=dashboard&section=empleados" style="display:inline;" onsubmit="return confirm('¿Regenerar contraseña de acceso para este empleado?');">
                                     <?php echo csrf_field(); ?>
                                     <input type="hidden" name="action" value="reset_password_empleado">
                                     <input type="hidden" name="empleado_id" value="<?php echo (int)$empleado['id']; ?>">
-                                    <button class="btn" style="background:#f0ad4e;color:#1f1f1f;padding:0.3rem 0.65rem;font-size:0.85rem;">Regenerar clave</button>
+                                    <button class="btn btn-warning btn-sm">Regenerar clave</button>
                                 </form>
                             <?php else: ?>
                                 <span style="color:#888;font-size:0.8rem;margin:0 0.35rem;">Sin acceso</span>
@@ -136,8 +137,9 @@
                                 <?php echo csrf_field(); ?>
                                 <input type="hidden" name="action" value="delete_empleado">
                                 <input type="hidden" name="empleado_id" value="<?php echo (int)$empleado['id']; ?>">
-                                <button class="btn" style="background:#dc3545;color:#fff;padding:0.3rem 0.65rem;font-size:0.85rem;">Eliminar</button>
+                                <button class="btn btn-danger btn-sm">Eliminar</button>
                             </form>
+                            </div>
                         </td>
                     </tr>
                 <?php endforeach; else: ?>
@@ -163,7 +165,21 @@
             </div>
             <div class="form-group">
                 <label>Rol</label>
-                <input type="text" name="rol" required>
+                <?php $rolesEmpresa = $empresa_roles ?? []; ?>
+                <?php if (!empty($rolesEmpresa)): ?>
+                    <select name="rol" required>
+                        <option value="">Selecciona un rol</option>
+                        <?php foreach ($rolesEmpresa as $role): ?>
+                            <option value="<?php echo htmlspecialchars($role['nombre']); ?>"><?php echo htmlspecialchars($role['nombre']); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                <?php else: ?>
+                    <div style="padding:0.65rem;border:1px solid #f0d99a;background:#fff9e8;border-radius:6px;">
+                        No hay roles configurados para tu empresa.
+                        <a class="btn btn-secondary" href="<?php echo BASE_URL; ?>?page=dashboard&section=roles" style="margin-left:0.6rem;">Crear rol</a>
+                    </div>
+                    <input type="hidden" name="rol" value="">
+                <?php endif; ?>
             </div>
             <div class="form-group">
                 <label>Requiere correo para ingresar</label>
@@ -283,24 +299,28 @@
                         <td><?php echo htmlspecialchars($solicitud['fecha_creacion']); ?></td>
                         <td>
                             <?php if ($scope === 'empleados'): ?>
-                                <form method="POST" action="<?php echo BASE_URL; ?>?page=dashboard&section=solicitudes&scope=empleados" style="display:flex;gap:0.35rem;align-items:center;">
+                                <form method="POST" action="<?php echo BASE_URL; ?>?page=dashboard&section=solicitudes&scope=empleados" style="display:flex;gap:0.35rem;align-items:flex-start;flex-wrap:wrap;">
                                     <?php echo csrf_field(); ?>
                                     <input type="hidden" name="action" value="update_estado_empleado">
                                     <input type="hidden" name="solicitud_id" value="<?php echo (int)$solicitud['id']; ?>">
-                                    <select name="estado" style="padding:0.25rem;">
-                                        <option value="Pendiente" <?php echo ($estado === 'Pendiente') ? 'selected' : ''; ?>>Pendiente</option>
-                                        <option value="En revisión" <?php echo ($estado === 'En revisión') ? 'selected' : ''; ?>>En revisión</option>
-                                        <option value="Completada" <?php echo ($estado === 'Completada') ? 'selected' : ''; ?>>Completada</option>
-                                    </select>
+                                    <div style="display:flex;flex-direction:column;gap:0.25rem;min-width:180px;">
+                                        <select name="estado" style="padding:0.25rem;">
+                                            <option value="Pendiente" <?php echo ($estado === 'Pendiente') ? 'selected' : ''; ?>>Pendiente</option>
+                                            <option value="En revisión" <?php echo ($estado === 'En revisión') ? 'selected' : ''; ?>>En revisión</option>
+                                            <option value="Completada" <?php echo ($estado === 'Completada') ? 'selected' : ''; ?>>Completada</option>
+                                        </select>
+                                        <textarea name="observaciones" rows="2" placeholder="Observación requerida" required style="width:100%;min-width:180px;"><?php echo htmlspecialchars($solicitud['observaciones'] ?? ''); ?></textarea>
+                                    </div>
                                     <button class="btn btn-primary" style="padding:0.25rem 0.6rem;font-size:0.8rem;">Guardar</button>
                                 </form>
                             <?php else: ?>
                                 <?php if ($canCancel): ?>
-                                    <form method="POST" action="<?php echo BASE_URL; ?>?page=dashboard&section=solicitudes&scope=propias" onsubmit="return confirm('¿Cancelar esta solicitud?');">
+                                    <form method="POST" action="<?php echo BASE_URL; ?>?page=dashboard&section=solicitudes&scope=propias" style="display:flex;flex-direction:column;gap:0.35rem;align-items:flex-start;">
                                         <?php echo csrf_field(); ?>
                                         <input type="hidden" name="action" value="cancelar">
                                         <input type="hidden" name="solicitud_id" value="<?php echo (int)$solicitud['id']; ?>">
-                                        <button class="btn" style="background:#dc3545;color:#fff;padding:0.25rem 0.6rem;font-size:0.8rem;">Cancelar</button>
+                                        <textarea name="observaciones" rows="2" placeholder="Observación requerida" required style="min-width:180px;"><?php echo htmlspecialchars($solicitud['observaciones'] ?? ''); ?></textarea>
+                                        <button class="btn btn-danger btn-sm">Cancelar</button>
                                     </form>
                                 <?php else: ?>
                                     <small style="color:#666;">Sin acciones</small>
@@ -320,7 +340,7 @@
     </div>
 
 <?php elseif ($empresaSection === 'departamentos'): ?>
-    <h2>Gestion de Departamentos</h2>
+    <h2>Dependencias</h2>
     <?php $flash = get_flash('dashboard_empresa'); if (!empty($flash)): ?>
         <div class="alert alert-success"><?php echo htmlspecialchars($flash); ?></div>
     <?php endif; ?>
@@ -328,6 +348,7 @@
     <div class="card" style="margin-bottom:1rem;">
         <h3 id="departamentoFormTitle" style="margin-top:0;">Crear departamento</h3>
         <form id="departamentoForm" method="POST" action="<?php echo BASE_URL; ?>?page=dashboard&section=departamentos">
+            <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="save_departamento">
             <input type="hidden" name="departamento_id" value="0">
             <input type="hidden" name="empresa_id" value="<?php echo (int)($_SESSION['empresa_id'] ?? 0); ?>">
@@ -351,23 +372,16 @@
             <div class="grid">
                 <div class="form-group">
                     <label>Colaboradores</label>
-                    <select name="usuarios[]" multiple size="8" style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;min-height:220px;">
+                    <div style="max-height:260px;overflow:auto;border:1px solid #ccc;border-radius:6px;padding:0.65rem;">
                         <?php if (!empty($departamento_usuarios)): foreach ($departamento_usuarios as $usuario): ?>
-                            <option value="<?php echo (int)$usuario['id']; ?>"><?php echo htmlspecialchars($usuario['nombre_completo'] . (!empty($usuario['correo']) ? ' - ' . $usuario['correo'] : '')); ?></option>
+                            <label style="display:flex;align-items:center;gap:0.45rem;padding:0.2rem 0;">
+                                <input type="checkbox" name="usuarios[]" value="<?php echo (int)$usuario['id']; ?>">
+                                <span><?php echo htmlspecialchars($usuario['nombre_completo'] . (!empty($usuario['correo']) ? ' - ' . $usuario['correo'] : '')); ?></span>
+                            </label>
                         <?php endforeach; else: ?>
-                            <option value="" disabled>No hay colaboradores disponibles</option>
+                            <small style="color:#666;">No hay colaboradores disponibles</small>
                         <?php endif; ?>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Empleados</label>
-                    <select name="empleados[]" multiple size="8" style="width:100%;padding:0.5rem;border:1px solid #ccc;border-radius:4px;min-height:220px;">
-                        <?php if (!empty($departamento_empleados)): foreach ($departamento_empleados as $empleado): ?>
-                            <option value="<?php echo (int)$empleado['id']; ?>"><?php echo htmlspecialchars($empleado['nombre'] . (!empty($empleado['correo']) ? ' - ' . $empleado['correo'] : '')); ?></option>
-                        <?php endforeach; else: ?>
-                            <option value="" disabled>No hay empleados disponibles</option>
-                        <?php endif; ?>
-                    </select>
+                    </div>
                 </div>
             </div>
             <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
@@ -402,7 +416,6 @@
                     <th>Responsable</th>
                     <th>Estado</th>
                     <th>Colaboradores</th>
-                    <th>Empleados</th>
                     <th>Acciones</th>
                 </tr>
             </thead>
@@ -416,9 +429,7 @@
                         'empresa_id' => (int)($departamento['empresa_id'] ?? ($_SESSION['empresa_id'] ?? 0)),
                         'empresa_nombre' => (string)($departamento['empresa_nombre'] ?? ''),
                         'usuarios_nombres' => (string)($departamento['usuarios_nombres'] ?? ''),
-                        'empleados_nombres' => (string)($departamento['empleados_nombres'] ?? ''),
-                        'usuarios_ids' => !empty($departamento['usuarios_ids']) ? array_map('intval', explode(',', $departamento['usuarios_ids'])) : [],
-                        'empleados_ids' => !empty($departamento['empleados_ids']) ? array_map('intval', explode(',', $departamento['empleados_ids'])) : []
+                        'usuarios_ids' => !empty($departamento['usuarios_ids']) ? array_map('intval', explode(',', $departamento['usuarios_ids'])) : []
                     ], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8');
                 ?>
                     <tr class="empresa-dept-row" data-dept-name="<?php echo htmlspecialchars(strtolower($departamento['nombre'])); ?>" data-dept-responsable="<?php echo htmlspecialchars(strtolower($departamento['responsable'] ?? '')); ?>" data-dept-estado="<?php echo htmlspecialchars(strtolower($departamento['estado'] ?? 'activo')); ?>">
@@ -426,38 +437,128 @@
                         <td><?php echo htmlspecialchars($departamento['responsable'] ?? '-'); ?></td>
                         <td><?php echo htmlspecialchars($departamento['estado'] ?? 'Activo'); ?></td>
                         <td><?php echo (int)($departamento['usuarios_count'] ?? 0); ?></td>
-                        <td><?php echo (int)($departamento['empleados_count'] ?? 0); ?></td>
                         <td style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-                            <button type="button" class="btn btn-secondary empresa-dept-detail-btn" data-target="empresa-dept-detail-<?php echo (int)$departamento['id']; ?>" style="padding:0.3rem 0.65rem;font-size:0.85rem;">Detalle</button>
-                            <button type="button" class="btn btn-secondary" data-action="edit-departamento" data-departamento="<?php echo $payload; ?>" style="padding:0.3rem 0.65rem;font-size:0.85rem;">Editar</button>
+                            <button type="button" class="btn btn-secondary btn-sm empresa-dept-detail-btn" data-target="empresa-dept-detail-<?php echo (int)$departamento['id']; ?>">Detalle</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-action="edit-departamento" data-departamento="<?php echo $payload; ?>">Editar</button>
                             <form method="POST" action="<?php echo BASE_URL; ?>?page=dashboard&section=departamentos" onsubmit="return confirm('¿Eliminar este departamento?');">
                                 <?php echo csrf_field(); ?>
                                 <input type="hidden" name="action" value="delete_departamento">
                                 <input type="hidden" name="departamento_id" value="<?php echo (int)$departamento['id']; ?>">
-                                <button class="btn" style="background:#dc3545;color:#fff;padding:0.3rem 0.65rem;font-size:0.85rem;">Eliminar</button>
+                                <button class="btn btn-danger btn-sm">Eliminar</button>
                             </form>
                         </td>
                     </tr>
                     <tr id="empresa-dept-detail-<?php echo (int)$departamento['id']; ?>" class="empresa-dept-detail-row" style="display:none;background:#fafafa;">
-                        <td colspan="6">
+                        <td colspan="5">
                             <div class="grid" style="margin:0;">
                                 <div class="card" style="margin:0;">
                                     <div class="card-title">Colaboradores</div>
                                     <p style="margin-bottom:0;word-break:break-word;"><?php echo htmlspecialchars($departamento['usuarios_nombres'] ?: 'Sin colaboradores asignados'); ?></p>
                                 </div>
-                                <div class="card" style="margin:0;">
-                                    <div class="card-title">Empleados</div>
-                                    <p style="margin-bottom:0;word-break:break-word;"><?php echo htmlspecialchars($departamento['empleados_nombres'] ?: 'Sin empleados asignados'); ?></p>
-                                </div>
                             </div>
                         </td>
                     </tr>
                 <?php endforeach; else: ?>
-                    <tr><td colspan="6">No hay departamentos registrados.</td></tr>
+                    <tr><td colspan="5">No hay departamentos registrados.</td></tr>
                 <?php endif; ?>
             </tbody>
         </table>
     </div>
+
+<?php elseif ($empresaSection === 'roles'): ?>
+    <h2>Gestion de roles</h2>
+    <?php $flash = get_flash('dashboard_empresa'); if (!empty($flash)): ?>
+        <div class="alert alert-success"><?php echo htmlspecialchars($flash); ?></div>
+    <?php endif; ?>
+
+    <div class="card" style="margin-bottom:1rem;">
+        <h3 style="margin-top:0;">Crear rol</h3>
+        <form method="POST" action="<?php echo BASE_URL; ?>?page=dashboard&section=roles">
+            <?php echo csrf_field(); ?>
+            <input type="hidden" name="action" value="save_role">
+            <input type="hidden" name="role_id" value="0">
+            <div class="form-group">
+                <label>Nombre del rol</label>
+                <input type="text" name="nombre" required>
+            </div>
+            <div class="form-group">
+                <label>Descripcion</label>
+                <input type="text" name="descripcion" placeholder="Describe las responsabilidades del rol">
+            </div>
+            <div class="form-group">
+                <label>Estado</label>
+                <select name="estado">
+                    <option value="Activo">Activo</option>
+                    <option value="Inactivo">Inactivo</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary">Guardar rol</button>
+        </form>
+    </div>
+
+    <div class="card" style="margin-bottom:1rem;">
+        <h3 style="margin-top:0;">Roles creados</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Descripcion</th>
+                    <th>Estado</th>
+                    <th>Fecha</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (!empty($roles)): foreach ($roles as $role): ?>
+                    <tr>
+                        <td><?php echo htmlspecialchars($role['nombre']); ?></td>
+                        <td><?php echo htmlspecialchars($role['descripcion'] ?? '-'); ?></td>
+                        <td><?php echo htmlspecialchars($role['estado'] ?? 'Activo'); ?></td>
+                        <td><?php echo htmlspecialchars($role['fecha_creacion']); ?></td>
+                        <td style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                            <a class="btn btn-secondary btn-sm" href="<?php echo BASE_URL; ?>?page=dashboard&section=roles&role=<?php echo urlencode($role['nombre']); ?>">Ver colaboradores</a>
+                            <form method="POST" action="<?php echo BASE_URL; ?>?page=dashboard&section=roles" onsubmit="return confirm('¿Eliminar este rol?');">
+                                <?php echo csrf_field(); ?>
+                                <input type="hidden" name="action" value="delete_role">
+                                <input type="hidden" name="role_id" value="<?php echo (int)$role['id']; ?>">
+                                <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; else: ?>
+                    <tr><td colspan="5">Aun no has creado roles.</td></tr>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+
+    <?php if (!empty($selected_role)): ?>
+        <div class="card">
+            <h3 style="margin-top:0;">Colaboradores en rol: <?php echo htmlspecialchars($selected_role); ?></h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th>Correo</th>
+                        <th>Departamento</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (!empty($usuarios_por_rol)): foreach ($usuarios_por_rol as $item): ?>
+                        <tr>
+                            <td><?php echo htmlspecialchars($item['nombre']); ?></td>
+                            <td><?php echo htmlspecialchars($item['correo'] ?? ''); ?></td>
+                            <td><?php echo htmlspecialchars($item['departamento'] ?? ''); ?></td>
+                            <td><?php echo htmlspecialchars($item['estado'] ?? 'Activo'); ?></td>
+                        </tr>
+                    <?php endforeach; else: ?>
+                        <tr><td colspan="4">No hay colaboradores asignados a este rol.</td></tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
 
 <?php elseif ($empresaSection === 'configuracion'): ?>
     <h2>Configuracion</h2>

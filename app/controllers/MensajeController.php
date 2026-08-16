@@ -15,6 +15,12 @@ class MensajeController {
             } elseif ($_GET['ajax'] === 'private') {
                 $this->getPrivateMessagesAjax();
                 return;
+            } elseif ($_GET['ajax'] === 'toggleNotifications') {
+                $this->toggleChatNotificationsAjax();
+                return;
+            } elseif ($_GET['ajax'] === 'chatNotifications') {
+                $this->getChatNotificationsAjax();
+                return;
             } elseif ($_GET['ajax'] === 'send') {
                 $this->enviarAjax();
                 return;
@@ -310,7 +316,34 @@ class MensajeController {
         $row = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
+        $baseline = $this->getChatLastMessageId($conn, $chatType, $chatKey, $chatId);
+
+        if (!$row || (int) ($row['last_message_id'] ?? 0) <= 0) {
+            $this->markChatAsRead($conn, $usuarioId, $chatType, $chatKey, $chatId, $baseline);
+            return $baseline;
+        }
+
         return (int) ($row['last_message_id'] ?? 0);
+    }
+
+    private function getChatLastMessageId($conn, $chatType, $chatKey = null, $chatId = null) {
+        if ($chatType === 'group') {
+            $stmt = $conn->prepare('SELECT MAX(id) as last_id FROM mensajes WHERE chat_type = ? AND chat_id = ?');
+            $stmt->bind_param('si', $chatType, $chatId);
+        } elseif ($chatType === 'general') {
+            $stmt = $conn->prepare('SELECT MAX(id) as last_id FROM mensajes WHERE chat_type = ?');
+            $stmt->bind_param('s', $chatType);
+        } else {
+            $normalizedKey = (string) $chatKey;
+            $stmt = $conn->prepare('SELECT MAX(id) as last_id FROM mensajes WHERE chat_type = ? AND chat_key = ?');
+            $stmt->bind_param('ss', $chatType, $normalizedKey);
+        }
+
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        return (int) ($row['last_id'] ?? 0);
     }
 
     private function markChatAsRead($conn, $usuarioId, $chatType, $chatKey = null, $chatId = null, $lastMessageId = 0) {
@@ -351,6 +384,85 @@ class MensajeController {
         return (int) ($row['total'] ?? 0);
     }
 
+    private function getChatNotificationEnabled($conn, $usuarioId, $chatType, $chatKey = null, $chatId = null) {
+        if ($chatType === 'group') {
+            $lookupKey = 'group-' . (int) $chatId;
+        } elseif ($chatType === 'general') {
+            $lookupKey = 'general';
+        } else {
+            $lookupKey = (string) $chatKey;
+        }
+
+        $stmt = $conn->prepare('SELECT enabled FROM chat_notificaciones WHERE usuario_id = ? AND chat_type = ? AND chat_key = ? LIMIT 1');
+        $stmt->bind_param('iss', $usuarioId, $chatType, $lookupKey);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$row) {
+            return true;
+        }
+
+        return (int) ($row['enabled'] ?? 1) === 1;
+    }
+
+    private function getLastMessagePreview($conn, $chatType, $chatKey = null, $chatId = null) {
+        if ($chatType === 'group') {
+            $stmt = $conn->prepare('SELECT m.contenido, u.nombre_completo as usuario FROM mensajes m LEFT JOIN usuarios u ON m.usuario_id = u.id WHERE m.chat_type = ? AND m.chat_id = ? ORDER BY m.id DESC LIMIT 1');
+            $stmt->bind_param('si', $chatType, $chatId);
+        } elseif ($chatType === 'general') {
+            $stmt = $conn->prepare('SELECT m.contenido, u.nombre_completo as usuario FROM mensajes m LEFT JOIN usuarios u ON m.usuario_id = u.id WHERE m.chat_type = ? ORDER BY m.id DESC LIMIT 1');
+            $stmt->bind_param('s', $chatType);
+        } else {
+            $normalizedKey = (string) $chatKey;
+            $stmt = $conn->prepare('SELECT m.contenido, u.nombre_completo as usuario FROM mensajes m LEFT JOIN usuarios u ON m.usuario_id = u.id WHERE m.chat_type = ? AND m.chat_key = ? ORDER BY m.id DESC LIMIT 1');
+            $stmt->bind_param('ss', $chatType, $normalizedKey);
+        }
+
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$row) {
+            return ['preview' => '', 'author' => ''];
+        }
+
+        $preview = trim(preg_replace('/\s+/', ' ', strip_tags((string) ($row['contenido'] ?? ''))));
+        if (function_exists('mb_substr')) {
+            $preview = mb_substr($preview, 0, 72);
+        } else {
+            $preview = substr($preview, 0, 72);
+        }
+        if ($preview !== '' && strlen($preview) >= 72) {
+            $preview .= '...';
+        }
+
+        return [
+            'preview' => $preview,
+            'author' => (string) ($row['usuario'] ?? '')
+        ];
+    }
+
+    private function normalizeChatNotificationKey($chatType, $chatKey = null, $chatId = null) {
+        if ($chatType === 'group') {
+            return 'group-' . (int) $chatId;
+        }
+
+        if ($chatType === 'general') {
+            return 'general';
+        }
+
+        return (string) $chatKey;
+    }
+
+    private function upsertChatNotificationPreference($conn, $usuarioId, $chatType, $chatKey, $enabled) {
+        $stmt = $conn->prepare('INSERT INTO chat_notificaciones (usuario_id, chat_type, chat_key, enabled) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), last_toggle_at = CURRENT_TIMESTAMP');
+        $enabledValue = $enabled ? 1 : 0;
+        $stmt->bind_param('issi', $usuarioId, $chatType, $chatKey, $enabledValue);
+        $stmt->execute();
+        $stmt->close();
+    }
+
     public function getMessagesAjax() {
         $usuario_id = $_SESSION['usuario_id'] ?? null;
         if (!$usuario_id) {
@@ -373,11 +485,8 @@ class MensajeController {
 
         foreach ($grupos as &$grupoRow) {
             $grupoRow['unread_count'] = $this->getUnreadCountForChat($conn, $usuario_id, 'group', null, (int) ($grupoRow['id'] ?? 0));
-        }
-        unset($grupoRow);
-
-        foreach ($grupos as &$grupoRow) {
-            $grupoRow['unread_count'] = $this->getUnreadCountForChat($conn, $usuario_id, 'group', null, (int) ($grupoRow['id'] ?? 0));
+            $grupoRow['notification_enabled'] = $this->getChatNotificationEnabled($conn, $usuario_id, 'group', null, (int) ($grupoRow['id'] ?? 0));
+            $grupoRow['last_message'] = $this->getLastMessagePreview($conn, 'group', null, (int) ($grupoRow['id'] ?? 0));
         }
         unset($grupoRow);
 
@@ -405,6 +514,8 @@ class MensajeController {
 
         foreach ($privados as &$privadoRow) {
             $privadoRow['unread_count'] = $this->getUnreadCountForChat($conn, $usuario_id, 'private', $privadoRow['chat_key'] ?? '', null);
+            $privadoRow['notification_enabled'] = $this->getChatNotificationEnabled($conn, $usuario_id, 'private', $privadoRow['chat_key'] ?? '', null);
+            $privadoRow['last_message'] = $this->getLastMessagePreview($conn, 'private', $privadoRow['chat_key'] ?? '', null);
         }
         unset($privadoRow);
 
@@ -497,7 +608,9 @@ class MensajeController {
             'grupo' => $grupo,
             'mensajes' => $mensajes,
             'usuario_id' => $usuario_id,
-            'chat_type' => 'group'
+            'chat_type' => 'group',
+            'chat_id' => $grupo_id,
+            'notification_enabled' => $this->getChatNotificationEnabled($conn, $usuario_id, 'group', null, $grupo_id)
         ]);
         exit;
     }
@@ -545,9 +658,78 @@ class MensajeController {
             'mensajes' => $mensajes,
             'usuario_id' => $usuario_id,
             'chat_type' => 'private',
-            'chat_key' => $chat_key
+            'chat_key' => $chat_key,
+            'notification_enabled' => $this->getChatNotificationEnabled($conn, $usuario_id, 'private', $chat_key, null)
         ]);
         exit;
+    }
+
+    public function toggleChatNotificationsAjax() {
+        require_post_csrf_or_json($_POST['csrf_token'] ?? '');
+
+        $usuario_id = $_SESSION['usuario_id'] ?? null;
+        if (!$usuario_id) {
+            json_error('No autorizado', 401);
+        }
+
+        $chat_type = trim($_POST['chat_type'] ?? '');
+        $chat_key = trim($_POST['chat_key'] ?? '');
+        $chat_id = (int) ($_POST['chat_id'] ?? 0);
+
+        if ($chat_type !== 'group' && $chat_type !== 'private') {
+            json_error('Parámetros inválidos', 422);
+        }
+
+        if ($chat_type === 'group') {
+            if ($chat_id <= 0) {
+                json_error('Parámetros inválidos', 422);
+            }
+            $lookupKey = 'group-' . $chat_id;
+        } else {
+            if ($chat_key === '') {
+                json_error('Parámetros inválidos', 422);
+            }
+            $lookupKey = $chat_key;
+        }
+
+        $conn = get_db_connection();
+        $currentEnabled = $this->getChatNotificationEnabled($conn, $usuario_id, $chat_type, $chat_key, $chat_id);
+        $nextEnabled = !$currentEnabled;
+        $this->upsertChatNotificationPreference($conn, $usuario_id, $chat_type, $lookupKey, $nextEnabled);
+
+        json_success([
+            'success' => true,
+            'enabled' => $nextEnabled,
+            'chat_type' => $chat_type,
+            'chat_key' => $lookupKey,
+            'chat_id' => $chat_id
+        ]);
+    }
+
+    public function getChatNotificationsAjax() {
+        $usuario_id = $_SESSION['usuario_id'] ?? null;
+        if (!$usuario_id) {
+            json_error('No autorizado', 401);
+        }
+
+        $chat_type = trim($_GET['chat_type'] ?? '');
+        $chat_key = trim($_GET['chat_key'] ?? '');
+        $chat_id = (int) ($_GET['chat_id'] ?? 0);
+
+        if ($chat_type !== 'group' && $chat_type !== 'private') {
+            json_error('Parámetros inválidos', 422);
+        }
+
+        $conn = get_db_connection();
+        $enabled = $this->getChatNotificationEnabled($conn, $usuario_id, $chat_type, $chat_key, $chat_id);
+
+        json_success([
+            'success' => true,
+            'enabled' => $enabled,
+            'chat_type' => $chat_type,
+            'chat_key' => $chat_key,
+            'chat_id' => $chat_id
+        ]);
     }
 
     public function enviarAjax() {

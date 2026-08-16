@@ -1,20 +1,23 @@
 <?php require_once dirname(__DIR__) . '/layouts/header.php'; ?>
 <?php $adminSection = $adminSection ?? 'panel'; ?>
 
+<div class="home-fluid-shell">
 <div class="dashboard-layout">
     <aside class="sidebar">
         <h3 style="padding: 1rem 1.5rem; color: white;">Administrador</h3>
         <a class="sidebar-item <?php echo ($adminSection === 'panel') ? 'active' : ''; ?>" data-admin-section="panel" href="<?php echo BASE_URL; ?>?page=dashboard&section=panel"><span>Panel General</span></a>
         <a class="sidebar-item" href="<?php echo BASE_URL; ?>?page=usuarios"><span>Gestión de Usuarios</span></a>
+        <a class="sidebar-item <?php echo ($adminSection === 'empresas') ? 'active' : ''; ?>" data-admin-section="empresas" href="<?php echo BASE_URL; ?>?page=dashboard&section=empresas"><span>Gestión de Empresas</span></a>
         <a class="sidebar-item <?php echo ($adminSection === 'reportes') ? 'active' : ''; ?>" data-admin-section="reportes" href="<?php echo BASE_URL; ?>?page=dashboard&section=reportes"><span>Reportes</span></a>
         <a class="sidebar-item <?php echo ($adminSection === 'solicitudes') ? 'active' : ''; ?>" data-admin-section="solicitudes" href="<?php echo BASE_URL; ?>?page=dashboard&section=solicitudes"><span>Solicitudes</span></a>
-        <a class="sidebar-item <?php echo ($adminSection === 'departamentos') ? 'active' : ''; ?>" data-admin-section="departamentos" href="<?php echo BASE_URL; ?>?page=dashboard&section=departamentos"><span>Gestión de Departamentos</span></a>
+        <a class="sidebar-item <?php echo ($adminSection === 'departamentos') ? 'active' : ''; ?>" data-admin-section="departamentos" href="<?php echo BASE_URL; ?>?page=dashboard&section=departamentos"><span>Dependencias</span></a>
         <a class="sidebar-item <?php echo ($adminSection === 'configuracion') ? 'active' : ''; ?>" data-admin-section="configuracion" href="<?php echo BASE_URL; ?>?page=dashboard&section=configuracion"><span>Configuración</span></a>
     </aside>
     
     <div class="main-content" id="adminContent">
         <?php require __DIR__ . '/admin_sections.php'; ?>
     </div>
+</div>
 </div>
 
 <script>
@@ -71,17 +74,16 @@
         const responsableInput = form.querySelector('input[name="responsable"]');
         const estadoInput = form.querySelector('select[name="estado"]');
         const empresaSelect = form.querySelector('select[name="empresa_id"]');
-        const usuariosSelect = form.querySelector('select[name="usuarios[]"]');
-        const empleadosSelect = form.querySelector('select[name="empleados[]"]');
+        const usuariosChecks = form.querySelectorAll('input[name="usuarios[]"]');
         const title = content.querySelector('#departamentoFormTitle');
         const submitBtn = form.querySelector('button[type="submit"]');
         const cancelBtn = content.querySelector('#departamentoCancelEdit');
 
-        const resetSelect = function(select, values) {
-            if (!select) return;
+        const resetChecks = function(items, values) {
+            if (!items || !items.length) return;
             const wanted = Array.isArray(values) ? values.map(String) : [];
-            Array.from(select.options).forEach(function(option){
-                option.selected = wanted.indexOf(String(option.value)) !== -1;
+            items.forEach(function(item){
+                item.checked = wanted.indexOf(String(item.value)) !== -1;
             });
         };
 
@@ -93,8 +95,7 @@
             if (empresaSelect && empresaSelect.dataset.locked !== '1') {
                 empresaSelect.selectedIndex = 0;
             }
-            resetSelect(usuariosSelect, []);
-            resetSelect(empleadosSelect, []);
+            resetChecks(usuariosChecks, []);
             if (title) title.textContent = 'Crear departamento';
             if (submitBtn) submitBtn.textContent = 'Guardar departamento';
             if (cancelBtn) cancelBtn.style.display = 'none';
@@ -114,8 +115,7 @@
                     empresaSelect.value = String(departamento.empresa_id || empresaSelect.value || '');
                     empresaSelect.dataset.locked = '1';
                 }
-                resetSelect(usuariosSelect, departamento.usuarios_ids || []);
-                resetSelect(empleadosSelect, departamento.empleados_ids || []);
+                resetChecks(usuariosChecks, departamento.usuarios_ids || []);
                 if (title) title.textContent = 'Editar departamento';
                 if (submitBtn) submitBtn.textContent = 'Actualizar departamento';
                 if (cancelBtn) cancelBtn.style.display = 'inline-block';
@@ -184,6 +184,9 @@
         const section = (ev.state && ev.state.section) ? ev.state.section : 'panel';
         loadSection(section, false);
     });
+
+    bindDepartamentosEditor();
+    bindDepartamentoFilters();
 })();
 </script>
 

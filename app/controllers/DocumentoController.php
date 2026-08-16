@@ -11,6 +11,8 @@ class DocumentoController {
             $this->listAjax();
         } elseif ($ajax === 'get') {
             $this->getAjax();
+        } elseif ($ajax === 'seen') {
+            $this->markSeenAjax();
         } elseif ($ajax === 'create') {
             $this->createAjax();
         } elseif ($ajax === 'update') {
@@ -216,6 +218,38 @@ class DocumentoController {
         }
 
         json_success(['documentos' => $rows]);
+    }
+
+    private function markSeenAjax() {
+        require_post_csrf_or_json($_POST['csrf_token'] ?? '');
+
+        $usuario_id = (int) ($_SESSION['usuario_id'] ?? 0);
+        $usuario_rol = $_SESSION['usuario_rol'] ?? 'colaborador';
+        $empresa_id = (int) ($_SESSION['empresa_id'] ?? 0);
+
+        if ($usuario_id <= 0) {
+            json_error('No autenticado', 401);
+        }
+
+        $conn = get_db_connection();
+        if ($usuario_rol === 'administrador') {
+            $row = $conn->query('SELECT COALESCE(MAX(id), 0) AS max_id FROM documentos');
+        } else {
+            $stmt = $conn->prepare('SELECT COALESCE(MAX(id), 0) AS max_id FROM documentos WHERE visibilidad = ? OR (visibilidad = ? AND empresa_id = ?)');
+            $visibilidadWorkgroup = 'workgroup';
+            $visibilidadEmpresa = 'empresa';
+            $stmt->bind_param('ssi', $visibilidadWorkgroup, $visibilidadEmpresa, $empresa_id);
+            $stmt->execute();
+            $row = $stmt->get_result();
+        }
+
+        $maxId = 0;
+        if ($row) {
+            $maxId = (int) ($row->fetch_assoc()['max_id'] ?? 0);
+        }
+
+        set_section_last_seen_id($conn, $usuario_id, 'documentos', $maxId);
+        json_success(['last_seen_item_id' => $maxId]);
     }
 
     private function getAjax() {

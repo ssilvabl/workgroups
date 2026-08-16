@@ -2,11 +2,9 @@
 
 <?php if (isset($_SESSION['usuario_id'])): 
     $conn = get_db_connection();
-    // Publicaciones recientes
-    $pubs = $conn->query('SELECT * FROM publicaciones ORDER BY fecha_creacion DESC LIMIT 20')->fetch_all(MYSQLI_ASSOC);
     $departamentosHome = [];
     $empresaIdHome = (int) ($_SESSION['empresa_id'] ?? 0);
-    if ($empresaIdHome > 0) {
+    if ($empresaIdHome > 0 && table_is_usable($conn, 'departamentos')) {
         $stmtDepartamentos = $conn->prepare("SELECT d.id, d.nombre, d.responsable, d.estado, d.empresa_id, COALESCE(u.nombre_empresa, 'Empresa') AS empresa_nombre, 
             (SELECT GROUP_CONCAT(CONCAT(u2.nombre_completo, CASE WHEN u2.correo IS NOT NULL AND u2.correo != '' THEN CONCAT(' <', u2.correo, '>') ELSE '' END) ORDER BY u2.nombre_completo SEPARATOR ' | ') FROM usuarios u2 WHERE u2.departamento_id = d.id) AS colaboradores,
             (SELECT GROUP_CONCAT(CONCAT(e.nombre, CASE WHEN e.correo IS NOT NULL AND e.correo != '' THEN CONCAT(' <', e.correo, '>') ELSE '' END) ORDER BY e.nombre SEPARATOR ' | ') FROM empleados e WHERE e.departamento_id = d.id) AS empleados
@@ -30,16 +28,81 @@
         }
         $departamentosHomeEstado[$estadoKey]++;
     }
+
+    $homeSectionUnread = [
+        'publicaciones' => 0,
+        'eventos' => 0,
+        'documentos' => 0,
+    ];
+
+    $publicacionesMaxId = 0;
+    $rowMaxPublicaciones = $conn->query('SELECT COALESCE(MAX(id), 0) AS max_id FROM publicaciones');
+    if ($rowMaxPublicaciones) {
+        $publicacionesMaxId = (int) ($rowMaxPublicaciones->fetch_assoc()['max_id'] ?? 0);
+    }
+    $publicacionesLastSeen = get_section_last_seen_id($conn, (int) ($_SESSION['usuario_id'] ?? 0), 'publicaciones', $publicacionesMaxId);
+    $rowUnreadPublicaciones = $conn->query('SELECT COUNT(*) AS total FROM publicaciones WHERE id > ' . (int) $publicacionesLastSeen);
+    if ($rowUnreadPublicaciones) {
+        $homeSectionUnread['publicaciones'] = (int) ($rowUnreadPublicaciones->fetch_assoc()['total'] ?? 0);
+    }
+
+    $eventosMaxId = 0;
+    if ($empresaIdHome > 0) {
+        $stmtEventosMax = $conn->prepare('SELECT COALESCE(MAX(id), 0) AS max_id FROM eventos WHERE empresa_id = ?');
+        if ($stmtEventosMax) {
+            $stmtEventosMax->bind_param('i', $empresaIdHome);
+            $stmtEventosMax->execute();
+            $eventosMaxId = (int) ($stmtEventosMax->get_result()->fetch_assoc()['max_id'] ?? 0);
+            $stmtEventosMax->close();
+        }
+    }
+    $eventosLastSeen = get_section_last_seen_id($conn, (int) ($_SESSION['usuario_id'] ?? 0), 'eventos', $eventosMaxId);
+    if ($empresaIdHome > 0) {
+        $stmtEventosUnread = $conn->prepare('SELECT COUNT(*) AS total FROM eventos WHERE empresa_id = ? AND id > ?');
+        if ($stmtEventosUnread) {
+            $stmtEventosUnread->bind_param('ii', $empresaIdHome, $eventosLastSeen);
+            $stmtEventosUnread->execute();
+            $homeSectionUnread['eventos'] = (int) ($stmtEventosUnread->get_result()->fetch_assoc()['total'] ?? 0);
+            $stmtEventosUnread->close();
+        }
+    }
+
+    $documentosMaxId = 0;
+    if ($empresaIdHome > 0) {
+        $stmtDocumentosMax = $conn->prepare('SELECT COALESCE(MAX(id), 0) AS max_id FROM documentos WHERE visibilidad = ? OR (visibilidad = ? AND empresa_id = ?)');
+        if ($stmtDocumentosMax) {
+            $visWorkgroup = 'workgroup';
+            $visEmpresa = 'empresa';
+            $stmtDocumentosMax->bind_param('ssi', $visWorkgroup, $visEmpresa, $empresaIdHome);
+            $stmtDocumentosMax->execute();
+            $documentosMaxId = (int) ($stmtDocumentosMax->get_result()->fetch_assoc()['max_id'] ?? 0);
+            $stmtDocumentosMax->close();
+        }
+    }
+    $documentosLastSeen = get_section_last_seen_id($conn, (int) ($_SESSION['usuario_id'] ?? 0), 'documentos', $documentosMaxId);
+    if ($empresaIdHome > 0) {
+        $stmtDocumentosUnread = $conn->prepare('SELECT COUNT(*) AS total FROM documentos WHERE (visibilidad = ? OR (visibilidad = ? AND empresa_id = ?)) AND id > ?');
+        if ($stmtDocumentosUnread) {
+            $visWorkgroup = 'workgroup';
+            $visEmpresa = 'empresa';
+            $stmtDocumentosUnread->bind_param('ssii', $visWorkgroup, $visEmpresa, $empresaIdHome, $documentosLastSeen);
+            $stmtDocumentosUnread->execute();
+            $homeSectionUnread['documentos'] = (int) ($stmtDocumentosUnread->get_result()->fetch_assoc()['total'] ?? 0);
+            $stmtDocumentosUnread->close();
+        }
+    }
 ?>
 
-<div class="dashboard-layout">
+<div class="home-fluid-shell">
+<div id="homeToastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+<div class="dashboard-layout home-dashboard-layout">
     <aside class="sidebar">
         <h3 style="padding: 1rem 1.5rem; color: white;">Menú</h3>
-        <a class="sidebar-item active" href="javascript:;" id="sidebarPublicaciones"><span>Publicaciones</span></a>
-        <a class="sidebar-item" href="javascript:;" id="sidebarMensajes"><span>Mensajes</span><span id="sidebarMessagesBadge" style="display:none;margin-left:auto;background:#ffdd57;color:#1f1f1f;border-radius:999px;padding:0.15rem 0.5rem;font-size:0.78rem;font-weight:700;"></span></a>
-        <a class="sidebar-item" href="javascript:;" id="sidebarEventos"><span>Eventos</span></a>
-        <a class="sidebar-item" href="javascript:;" id="sidebarDocumentos"><span>Documentos</span></a>
-        <a class="sidebar-item" href="javascript:;" id="sidebarDepartamentos"><span>Departamentos</span></a>
+        <a class="sidebar-item active" href="javascript:;" id="sidebarPublicaciones"><span>Publicaciones</span><span id="sidebarPublicacionesBadge" class="sidebar-count-badge" style="display:<?php echo !empty($homeSectionUnread['publicaciones']) ? 'inline-flex' : 'none'; ?>;"><?php echo !empty($homeSectionUnread['publicaciones']) ? (int) $homeSectionUnread['publicaciones'] : ''; ?></span></a>
+        <a class="sidebar-item" href="javascript:;" id="sidebarMensajes"><span>Mensajes</span><span id="sidebarMessagesBadge" class="sidebar-count-badge" style="display:none;"></span></a>
+        <a class="sidebar-item" href="javascript:;" id="sidebarEventos"><span>Eventos</span><span id="sidebarEventosBadge" class="sidebar-count-badge" style="display:<?php echo !empty($homeSectionUnread['eventos']) ? 'inline-flex' : 'none'; ?>;"><?php echo !empty($homeSectionUnread['eventos']) ? (int) $homeSectionUnread['eventos'] : ''; ?></span></a>
+        <a class="sidebar-item" href="javascript:;" id="sidebarDocumentos"><span>Documentos</span><span id="sidebarDocumentosBadge" class="sidebar-count-badge" style="display:<?php echo !empty($homeSectionUnread['documentos']) ? 'inline-flex' : 'none'; ?>;"><?php echo !empty($homeSectionUnread['documentos']) ? (int) $homeSectionUnread['documentos'] : ''; ?></span></a>
+        <a class="sidebar-item" href="javascript:;" id="sidebarDepartamentos"><span>Dependencias</span></a>
     </aside>
 
     <div class="main-content">
@@ -58,26 +121,15 @@
                 </form>
             </div>
 
-            <div style="margin-bottom:1rem;display:flex;gap:0.5rem;">
-                <button id="filterPropias" class="btn btn-primary">Propias</button>
-                <button id="filterTodas" class="btn">Todas</button>
+            <div style="margin-bottom:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
+                <button id="filterTodas" class="btn btn-primary">Todas</button>
+                <button id="filterPropias" class="btn">Propias</button>
             </div>
 
             <div id="homePublicacionesList">
-            <?php if (!empty($pubs)): foreach ($pubs as $p): ?>
-                <div class="card pub-item" data-creator-id="<?php echo (int)($p['creado_por_id'] ?? 0); ?>" data-pub-id="<?php echo (int)$p['id']; ?>">
-                    <div style="font-weight:600; margin-bottom:6px"><?php echo sanitize_text($p['titulo']); ?></div>
-                    <div style="font-size:0.85rem;color:#555;margin-bottom:8px;"><strong>Por:</strong> <?php echo htmlspecialchars($p['creado_por_nombre'] ?: 'Anónimo'); ?></div>
-                    <div style="color:#444; margin-bottom:8px"><?php echo nl2br(sanitize_text($p['contenido'])); ?></div>
-                    <div style="font-size:0.85rem;color:#666;margin-bottom:8px;">Publicado: <?php echo htmlspecialchars($p['fecha_creacion']); ?></div>
-                    <div class="crud-actions" style="display:<?php echo ((int)($p['creado_por_id'] ?? 0) === (int)($_SESSION['usuario_id'] ?? 0)) ? 'block' : 'none'; ?>">
-                        <a href="javascript:;" class="btn btn-secondary editBtn" data-pub-id="<?php echo (int)$p['id']; ?>" style="font-size:0.85rem;padding:0.4rem 0.8rem;">Editar</a>
-                        <a href="javascript:;" class="btn deleteBtn" data-pub-id="<?php echo (int)$p['id']; ?>" style="background:#dc3545;color:#fff;font-size:0.85rem;padding:0.4rem 0.8rem;margin-left:0.5rem;">Eliminar</a>
-                    </div>
-                </div>
-            <?php endforeach; else: ?>
-                <div class="card">No hay publicaciones aún.</div>
-            <?php endif; ?>
+                <div id="homePublicacionesEmpty" class="card" style="display:none;">No hay publicaciones para mostrar.</div>
+                <div id="homePublicacionesLoading" style="text-align:center;color:#6c778b;padding:0.8rem;display:none;">Cargando publicaciones...</div>
+                <div id="homePublicacionesSentinel" style="height:1px;"></div>
             </div>
         </div>
 
@@ -180,7 +232,7 @@
         <!-- Sección de Departamentos -->
         <div id="departamentosSection" style="display:none;">
             <div class="card">
-                <h2 style="margin-top:0;">Departamentos</h2>
+                <h2 style="margin-top:0;">Dependencias</h2>
                 <p style="margin-bottom:0;">Consulta los equipos, colaboradores y empleados asociados a cada departamento.</p>
             </div>
 
@@ -245,6 +297,7 @@
             <?php endif; ?>
         </div>
     </div>
+</div>
 </div>
 
 <!-- Modal para editar publicación -->
@@ -338,10 +391,37 @@
         documentos: document.getElementById('documentosSection'),
         departamentos: document.getElementById('departamentosSection')
     };
-    let filterMode = 'propias';
+    if (!form || !list || !filterPropias || !filterTodas || !sidebarButtons.publicaciones) {
+        return;
+    }
+
+    const sidebarBadgeIds = {
+        publicaciones: 'sidebarPublicacionesBadge',
+        mensajes: 'sidebarMessagesBadge',
+        eventos: 'sidebarEventosBadge',
+        documentos: 'sidebarDocumentosBadge'
+    };
+    let filterMode = 'todas';
     let docFilterMode = 'empresa';
     let documentosCache = [];
     let currentSection = 'publicaciones';
+    let publicacionesOffset = 0;
+    let publicacionesHasMore = true;
+    let publicacionesLoading = false;
+    let publicacionesObserver = null;
+    let publicacionesScrollReady = false;
+    let publicacionesRefreshTimer = null;
+    let activeChat = { type: '', id: '', key: '', name: '' };
+    let previousUnreadSnapshot = { general: 0, group: {}, private: {} };
+    let currentNotificationState = { group: {}, private: {} };
+    let messagesCounterPrimed = false;
+    let notificationMonitorInterval = null;
+
+    window.addEventListener('scroll', function(){
+        if (window.scrollY > 80) {
+            publicacionesScrollReady = true;
+        }
+    }, { passive: true });
 
     const departamentosSearch = document.getElementById('homeDepartamentosSearch');
     const departamentosFilter = document.getElementById('homeDepartamentosFilter');
@@ -414,17 +494,161 @@
         currentSection = section;
 
         if (section === 'mensajes') {
+            stopPublicacionesInfiniteScroll();
             loadMessages();
         } else if (section === 'eventos') {
+            stopPublicacionesInfiniteScroll();
             loadEventos();
         } else if (section === 'documentos') {
+            stopPublicacionesInfiniteScroll();
             loadDocumentos();
         } else if (section === 'departamentos') {
+            stopPublicacionesInfiniteScroll();
             stopPolling();
             refreshMessagesCounters();
             applyHomeDepartamentosFilter();
-        } else {
+        } else if (section === 'publicaciones') {
             stopPolling();
+            stopPublicacionesAutoRefresh();
+            startPublicacionesInfiniteScroll();
+            startPublicacionesAutoRefresh();
+        } else {
+            stopPublicacionesInfiniteScroll();
+            stopPublicacionesAutoRefresh();
+            stopPolling();
+        }
+    }
+
+    function renderPublicationCard(p) {
+        const createdBy = p && p.creado_por_nombre ? p.creado_por_nombre : 'Anonimo';
+        const createdAt = p && p.fecha_creacion ? p.fecha_creacion : '';
+        const creatorId = parseInt((p && p.creado_por_id) || 0, 10);
+        const pubId = parseInt((p && p.id) || 0, 10);
+        const isOwner = creatorId === currentUserId;
+        const safeTitle = escapeHtml((p && p.titulo) || 'Sin titulo');
+        const safeContent = nl2br(escapeHtml((p && p.contenido) || ''));
+
+        return '<div class="card pub-item" data-creator-id="' + creatorId + '" data-pub-id="' + pubId + '">' +
+            '<div style="font-weight:600; margin-bottom:6px">' + safeTitle + '</div>' +
+            '<div style="font-size:0.85rem;color:#555;margin-bottom:8px;"><strong>Por:</strong> ' + escapeHtml(createdBy) + '</div>' +
+            '<div style="color:#444; margin-bottom:8px">' + safeContent + '</div>' +
+            '<div style="font-size:0.85rem;color:#666;margin-bottom:8px;">Publicado: ' + escapeHtml(createdAt) + '</div>' +
+            '<div class="crud-actions" style="display:' + (isOwner ? 'flex' : 'none') + ';">' +
+            '<a href="javascript:;" class="btn btn-secondary btn-sm editBtn" data-pub-id="' + pubId + '">Editar</a>' +
+            '<a href="javascript:;" class="btn btn-danger btn-sm deleteBtn" data-pub-id="' + pubId + '">Eliminar</a>' +
+            '</div>' +
+            '</div>';
+    }
+
+    function setPublicacionesLoading(isLoading) {
+        const loading = document.getElementById('homePublicacionesLoading');
+        if (loading) {
+            loading.style.display = isLoading ? 'block' : 'none';
+        }
+    }
+
+    function updatePublicacionesEmptyState() {
+        const empty = document.getElementById('homePublicacionesEmpty');
+        if (!empty) return;
+        const itemsCount = list.querySelectorAll('.pub-item').length;
+        empty.style.display = itemsCount === 0 && !publicacionesLoading ? '' : 'none';
+    }
+
+    function fetchPublicacionesChunk(resetList) {
+        if (publicacionesLoading) return;
+        if (!publicacionesHasMore && !resetList) return;
+
+        publicacionesLoading = true;
+        setPublicacionesLoading(true);
+
+        if (resetList) {
+            publicacionesOffset = 0;
+            publicacionesHasMore = true;
+            list.querySelectorAll('.pub-item').forEach(function(node){ node.remove(); });
+        }
+
+        const query = '?page=publicaciones&action=list&limit=5&offset=' + publicacionesOffset + '&scope=' + encodeURIComponent(filterMode);
+        fetch('<?php echo BASE_URL; ?>' + query, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            cache: 'no-store'
+        }).then(function(resp){
+            return resp.json();
+        }).then(function(data){
+            if (!data || !data.success) {
+                throw new Error('No se pudieron cargar publicaciones.');
+            }
+
+            const rows = Array.isArray(data.publicaciones) ? data.publicaciones : [];
+            if (rows.length > 0) {
+                const html = rows.map(renderPublicationCard).join('');
+                const sentinel = document.getElementById('homePublicacionesSentinel');
+                sentinel.insertAdjacentHTML('beforebegin', html);
+            }
+
+            publicacionesOffset = parseInt(data.offset || publicacionesOffset, 10);
+            publicacionesHasMore = !!data.has_more;
+            window.__homePublicacionesTotalCount = parseInt(data.total_count || 0, 10);
+            if (resetList) {
+                markSectionAsSeen('publicaciones');
+            }
+            updatePublicacionesEmptyState();
+        }).catch(function(err){
+            console.error(err);
+        }).finally(function(){
+            publicacionesLoading = false;
+            setPublicacionesLoading(false);
+            updatePublicacionesEmptyState();
+        });
+    }
+
+    function startPublicacionesInfiniteScroll() {
+        const sentinel = document.getElementById('homePublicacionesSentinel');
+        if (!sentinel) return;
+
+        if (publicacionesObserver) {
+            publicacionesObserver.disconnect();
+        }
+
+        publicacionesObserver = new IntersectionObserver(function(entries){
+            entries.forEach(function(entry){
+                if (entry.isIntersecting && currentSection === 'publicaciones') {
+                    if (publicacionesOffset === 0 || publicacionesScrollReady) {
+                        fetchPublicacionesChunk(false);
+                    }
+                }
+            });
+        }, { root: null, rootMargin: '180px 0px', threshold: 0.01 });
+
+        publicacionesObserver.observe(sentinel);
+        publicacionesScrollReady = true;
+        fetchPublicacionesChunk(true);
+    }
+
+    function stopPublicacionesInfiniteScroll() {
+        if (publicacionesObserver) {
+            publicacionesObserver.disconnect();
+            publicacionesObserver = null;
+        }
+    }
+
+    function startPublicacionesAutoRefresh() {
+        if (publicacionesRefreshTimer) {
+            return;
+        }
+        publicacionesRefreshTimer = setInterval(function() {
+            if (document.hidden) {
+                return;
+            }
+            if (currentSection === 'publicaciones' && !publicacionesLoading) {
+                fetchPublicacionesChunk(false);
+            }
+        }, 5000);
+    }
+
+    function stopPublicacionesAutoRefresh() {
+        if (publicacionesRefreshTimer) {
+            clearInterval(publicacionesRefreshTimer);
+            publicacionesRefreshTimer = null;
         }
     }
 
@@ -439,6 +663,92 @@
             badge.textContent = '';
             badge.style.display = 'none';
         }
+    }
+
+    function updateSectionBadge(section, count) {
+        const badge = document.getElementById(sidebarBadgeIds[section]);
+        if (!badge) return;
+        const total = Math.max(0, parseInt(count || 0, 10));
+        if (total > 0) {
+            badge.textContent = total > 99 ? '99+' : String(total);
+            badge.style.display = 'inline-flex';
+        } else {
+            badge.textContent = '';
+            badge.style.display = 'none';
+        }
+    }
+
+    function shortPreview(text) {
+        const clean = String(text || '').replace(/\s+/g, ' ').trim();
+        if (!clean) {
+            return '';
+        }
+        return clean.length > 86 ? clean.slice(0, 86).trim() + '...' : clean;
+    }
+
+    function getToastContainer() {
+        let container = document.getElementById('homeToastContainer');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'homeToastContainer';
+            container.className = 'toast-container';
+            container.setAttribute('aria-live', 'polite');
+            container.setAttribute('aria-atomic', 'true');
+            document.body.appendChild(container);
+        }
+        return container;
+    }
+
+    function showToast(title, message) {
+        const container = getToastContainer();
+        const toast = document.createElement('div');
+        toast.className = 'app-toast';
+        toast.innerHTML = '<div class="app-toast__icon">✦</div>' +
+            '<div class="app-toast__body"><strong>' + escapeHtml(title || 'Notificación') + '</strong><p>' + escapeHtml(message || '') + '</p></div>' +
+            '<button type="button" class="app-toast__close" aria-label="Cerrar">×</button>';
+        const closeToast = function() {
+            toast.classList.add('is-hiding');
+            setTimeout(function(){
+                toast.remove();
+            }, 220);
+        };
+        toast.querySelector('.app-toast__close').addEventListener('click', closeToast);
+        container.appendChild(toast);
+        requestAnimationFrame(function(){
+            toast.classList.add('is-visible');
+        });
+        setTimeout(closeToast, 5000);
+    }
+
+    function updateNotificationToggleUI(button, enabled) {
+        if (!button) return;
+        button.dataset.enabled = enabled ? '1' : '0';
+        button.classList.toggle('is-enabled', !!enabled);
+        button.classList.toggle('is-disabled', !enabled);
+        button.textContent = enabled ? '🔔' : '🔕';
+        button.title = enabled ? 'Notificaciones activas' : 'Activar notificaciones';
+        button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+
+    function buildChatToastTitle(chatType, item) {
+        if (chatType === 'group') {
+            return 'Grupo: ' + (item.nombre || 'Grupo');
+        }
+        if (chatType === 'private') {
+            return 'Chat: ' + (item.nombre || 'Privado');
+        }
+        return 'Mensajes';
+    }
+
+    function isActiveChat(chatType, identifier) {
+        if (activeChat.type !== chatType) return false;
+        if (chatType === 'group') {
+            return String(activeChat.id) === String(identifier);
+        }
+        if (chatType === 'private') {
+            return String(activeChat.key) === String(identifier);
+        }
+        return false;
     }
 
     function updateChatUnreadBadge(chatType, identifier, count) {
@@ -461,18 +771,73 @@
         }).then(function(data){
             if (!data || !data.success) return;
             updateMessagesBadge(data.unread_total || 0);
+            updateSectionBadge('mensajes', data.unread_total || 0);
+
+            const currentGroupSnapshot = {};
+            const shouldNotify = messagesCounterPrimed;
             (data.grupos || []).forEach(function(grupo){
                 updateChatUnreadBadge('group', grupo.id, grupo.unread_count || 0);
+                currentGroupSnapshot[String(grupo.id)] = parseInt(grupo.unread_count || 0, 10);
+                currentNotificationState.group[String(grupo.id)] = !!grupo.notification_enabled;
+                const previous = parseInt(previousUnreadSnapshot.group[String(grupo.id)] || 0, 10);
+                const current = parseInt(grupo.unread_count || 0, 10);
+                if (shouldNotify && current > previous && !isActiveChat('group', grupo.id) && grupo.notification_enabled) {
+                    const lastMessage = grupo.last_message || {};
+                    const preview = shortPreview(lastMessage.preview || 'Nuevo mensaje en el grupo');
+                    showToast(buildChatToastTitle('group', grupo), preview || 'Nuevo mensaje en el grupo');
+                }
             });
+
+            const currentPrivateSnapshot = {};
             (data.privados || []).forEach(function(privado){
                 updateChatUnreadBadge('private', privado.chat_key, privado.unread_count || 0);
+                currentPrivateSnapshot[String(privado.chat_key)] = parseInt(privado.unread_count || 0, 10);
+                currentNotificationState.private[String(privado.chat_key)] = !!privado.notification_enabled;
+                const previous = parseInt(previousUnreadSnapshot.private[String(privado.chat_key)] || 0, 10);
+                const current = parseInt(privado.unread_count || 0, 10);
+                if (shouldNotify && current > previous && !isActiveChat('private', privado.chat_key) && privado.notification_enabled) {
+                    const lastMessage = privado.last_message || {};
+                    const preview = shortPreview(lastMessage.preview || 'Nuevo mensaje privado');
+                    showToast(buildChatToastTitle('private', privado), preview || 'Nuevo mensaje privado');
+                }
             });
+
+            previousUnreadSnapshot.general = parseInt(data.general_unread || 0, 10);
+            previousUnreadSnapshot.group = currentGroupSnapshot;
+            previousUnreadSnapshot.private = currentPrivateSnapshot;
+            messagesCounterPrimed = true;
         }).catch(function(err){
             console.error(err);
         });
     }
 
+    function startNotificationMonitor() {
+        stopNotificationMonitor();
+        notificationMonitorInterval = setInterval(function(){
+            refreshMessagesCounters();
+        }, 4000);
+    }
+
+    function stopNotificationMonitor() {
+        if (notificationMonitorInterval) {
+            clearInterval(notificationMonitorInterval);
+            notificationMonitorInterval = null;
+        }
+    }
+
     refreshMessagesCounters();
+    startNotificationMonitor();
+    startPublicacionesInfiniteScroll();
+    startPublicacionesAutoRefresh();
+    fetchPublicacionesChunk(true);
+    setInterval(function(){
+        if (!document.hidden) {
+            refreshMessagesCounters();
+            if (currentSection === 'publicaciones' && !publicacionesLoading) {
+                fetchPublicacionesChunk(false);
+            }
+        }
+    }, 5000);
 
     function loadMessages() {
         const mensajesSection = document.getElementById('mensajesSection');
@@ -480,6 +845,7 @@
         
         stopPolling();
         lastMessageCount = 0;
+        activeChat = { type: '', id: '', key: '', name: '' };
         
         fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=messages').then(function(resp){
             return resp.json();
@@ -502,15 +868,38 @@
         });
     }
 
+    function markSectionAsSeen(section) {
+        const endpoints = {
+            publicaciones: '<?php echo BASE_URL; ?>?page=publicaciones&action=markSeen',
+            eventos: '<?php echo BASE_URL; ?>?page=eventos&ajax=seen',
+            documentos: '<?php echo BASE_URL; ?>?page=documentos&ajax=seen'
+        };
+        const endpoint = endpoints[section];
+        if (!endpoint) return;
+
+        const fd = new FormData();
+        fd.append('csrf_token', csrfToken);
+
+        fetch(endpoint, { method: 'POST', body: fd, cache: 'no-store' }).then(function(resp){
+            return resp.json();
+        }).then(function(result){
+            if (result && result.success) {
+                updateSectionBadge(section, 0);
+            }
+        }).catch(function(err){
+            console.error(err);
+        });
+    }
+
     function renderMessagesSection(data) {
         const mensajesSection = document.getElementById('mensajesSection');
         const grupos = data.grupos || [];
         const privados = data.privados || [];
 
-        let html = '<div style="display:grid;grid-template-columns:250px 1fr;gap:1rem;height:100%;position:relative;">';
+        let html = '<div class="messages-layout">';
         
         // Sidebar de mensajes
-        html += '<aside class="card" style="max-height:600px;overflow-y:auto;">';
+        html += '<aside class="card messages-sidebar" style="max-height:600px;overflow-y:auto;">';
         html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">';
         html += '<h4 style="margin:0;">Grupos</h4>';
         html += '<button id="btnNewGroup" class="btn btn-primary" style="padding:0.3rem 0.6rem;font-size:0.85rem;">+</button>';
@@ -518,11 +907,13 @@
         html += '<ul style="list-style:none;padding:0;margin:0;" id="gruposList">';
         if (grupos.length > 0) {
             grupos.forEach(function(g){
+                const notificationsEnabled = g.notification_enabled !== false;
                 html += '<li style="padding:0.5rem;border-bottom:1px solid #eee;border-radius:4px;transition:background 0.2s;display:flex;justify-content:space-between;align-items:center;" class="msg-group-item" data-group-id="'+g.id+'" data-grupo-nombre="'+escapeAttr(g.nombre)+'" data-grupo-desc="'+escapeAttr(g.descripcion)+'">' +
                         '<div style="flex:1;cursor:pointer;padding:0.3rem;" class="group-link">' +
                         '<strong>'+escapeHtml(g.nombre)+'</strong>' +
                         '<span data-chat-badge="group-'+g.id+'" style="display:' + ((g.unread_count || 0) > 0 ? 'inline-flex' : 'none') + ';margin-left:0.5rem;background:#ffdd57;color:#1f1f1f;border-radius:999px;padding:0.1rem 0.45rem;font-size:0.72rem;font-weight:700;vertical-align:middle;">' + ((g.unread_count || 0) > 0 ? (g.unread_count > 99 ? '99+' : g.unread_count) : '') + '</span>' +
                         '<br><small style="color:#999;">'+g.miembros+' miembros</small></div>' +
+                        '<button type="button" class="chat-notification-toggle" data-chat-type="group" data-chat-id="'+g.id+'" data-chat-key="" data-enabled="' + (notificationsEnabled ? '1' : '0') + '" title="Notificaciones" aria-label="Notificaciones"></button>' +
                         '<div style="display:flex;gap:0.3rem;">' +
                         '<button class="group-edit-btn" style="padding:0.2rem 0.4rem;font-size:0.7rem;background:#007bff;color:white;border:none;border-radius:3px;cursor:pointer;">✎</button>' +
                         '<button class="group-delete-btn" style="padding:0.2rem 0.4rem;font-size:0.7rem;background:#dc3545;color:white;border:none;border-radius:3px;cursor:pointer;">✕</button>' +
@@ -538,10 +929,12 @@
         html += '<ul style="list-style:none;padding:0;margin:0;max-height:200px;overflow-y:auto;" id="privateUsersList">';
         if (privados.length > 0) {
             privados.forEach(function(p){
+                const notificationsEnabled = p.notification_enabled !== false;
                 html += '<li style="padding:0.5rem;border-bottom:1px solid #eee;cursor:pointer;border-radius:4px;transition:background 0.2s;" class="msg-private-item" data-chat-key="'+escapeAttr(p.chat_key)+'" data-partner-name="'+escapeAttr(p.nombre)+'">' +
                         '<strong>'+escapeHtml(p.nombre)+'</strong>' +
                         '<span data-chat-badge="private-'+escapeAttr(p.chat_key)+'" style="display:' + ((p.unread_count || 0) > 0 ? 'inline-flex' : 'none') + ';margin-left:0.5rem;background:#ffdd57;color:#1f1f1f;border-radius:999px;padding:0.1rem 0.45rem;font-size:0.72rem;font-weight:700;vertical-align:middle;">' + ((p.unread_count || 0) > 0 ? (p.unread_count > 99 ? '99+' : p.unread_count) : '') + '</span>' +
-                        '<br><small style="color:#999;">Chat privado</small></li>';
+                        '<br><small style="color:#999;">Chat privado</small>' +
+                        '<button type="button" class="chat-notification-toggle" data-chat-type="private" data-chat-id="0" data-chat-key="'+escapeAttr(p.chat_key)+'" data-enabled="' + (notificationsEnabled ? '1' : '0') + '" title="Notificaciones" aria-label="Notificaciones"></button></li>';
             });
         } else {
             html += '<li style="padding:0.5rem;color:#999;">No hay chats</li>';
@@ -551,7 +944,7 @@
         html += '</aside>';
 
         // Área de chat
-        html += '<div class="card" style="display:flex;flex-direction:column;max-height:600px;">';
+        html += '<div class="card messages-main" style="display:flex;flex-direction:column;max-height:600px;">';
         html += '<h4 id="chatTitle">Selecciona un chat</h4>';
         html += '<div id="chatFeed" style="flex:1;overflow-y:auto;border:1px solid #eee;padding:1rem;margin-bottom:1rem;background:#f9f9f9;">';
         html += '<div style="text-align:center;color:#999;padding:2rem 0;">Elige un grupo o un chat privado para comenzar.</div>';
@@ -614,6 +1007,33 @@
             el.addEventListener('click', function(){
                 const chatKey = this.getAttribute('data-chat-key');
                 loadPrivateMessages(chatKey);
+            });
+        });
+
+        document.querySelectorAll('.chat-notification-toggle').forEach(function(button){
+            updateNotificationToggleUI(button, button.getAttribute('data-enabled') === '1');
+            button.addEventListener('click', function(e){
+                e.preventDefault();
+                e.stopPropagation();
+
+                const chatType = button.getAttribute('data-chat-type');
+                const chatId = button.getAttribute('data-chat-id') || '0';
+                const chatKey = button.getAttribute('data-chat-key') || '';
+                const fd = new FormData();
+                fd.append('chat_type', chatType);
+                fd.append('chat_id', chatId);
+                fd.append('chat_key', chatKey);
+                fd.append('csrf_token', csrfToken);
+
+                fetch('<?php echo BASE_URL; ?>?page=mensajes&ajax=toggleNotifications', { method: 'POST', body: fd }).then(function(resp){
+                    return resp.json();
+                }).then(function(result){
+                    if (result && result.success) {
+                        updateNotificationToggleUI(button, !!result.enabled);
+                    }
+                }).catch(function(err){
+                    console.error(err);
+                });
             });
         });
 
@@ -1132,6 +1552,7 @@
                 document.getElementById('chatId').value = groupId;
                 document.getElementById('chatKey').value = '';
                 setChatComposerEnabled(true);
+                activeChat = { type: 'group', id: String(groupId), key: '', name: data.grupo.nombre || 'Grupo' };
                 lastMessageCount = data.mensajes ? data.mensajes.length : 0;
                 renderChatMessages(data.mensajes, data.usuario_id);
                 updateChatUnreadBadge('group', groupId, 0);
@@ -1164,6 +1585,7 @@
                 document.getElementById('chatId').value = '0';
                 document.getElementById('chatKey').value = data.chat_key;
                 setChatComposerEnabled(true);
+                activeChat = { type: 'private', id: '', key: String(data.chat_key || chatKey), name: data.partner_name || 'Chat privado' };
                 lastMessageCount = data.mensajes ? data.mensajes.length : 0;
                 renderChatMessages(data.mensajes, data.usuario_id);
                 updateChatUnreadBadge('private', data.chat_key, 0);
@@ -1250,39 +1672,35 @@
         fd.append('csrf_token', csrfToken);
         fetch('<?php echo BASE_URL; ?>?page=publicaciones', { method: 'POST', body: fd }).then(function(resp){
             if (!resp.ok) throw new Error('Error al publicar');
-            const title = document.getElementById('home_titulo').value;
-            const content = document.getElementById('home_contenido').value;
-            const card = document.createElement('div');
-            card.className = 'card pub-item';
-            card.setAttribute('data-creator-id', currentUserId);
-            card.setAttribute('data-pub-id', '0');
-            const now = new Date().toISOString().slice(0,19).replace('T',' ');
-            card.innerHTML = '<div style="font-weight:600; margin-bottom:6px">'+escapeHtml(title)+'</div>' +
-                             '<div style="font-size:0.85rem;color:#555;margin-bottom:8px;"><strong>Por:</strong> '+escapeHtml(currentUser)+'</div>' +
-                             '<div style="color:#444; margin-bottom:8px">'+nl2br(escapeHtml(content))+'</div>' +
-                             '<div style="font-size:0.85rem;color:#666;margin-bottom:8px;">Publicado: '+now+'</div>' +
-                             '<div class="crud-actions"><a href="javascript:;" class="btn btn-secondary editBtn" data-pub-id="0" style="font-size:0.85rem;padding:0.4rem 0.8rem;">Editar</a>' +
-                             '<a href="javascript:;" class="btn deleteBtn" data-pub-id="0" style="background:#dc3545;color:#fff;font-size:0.85rem;padding:0.4rem 0.8rem;margin-left:0.5rem;">Eliminar</a></div>';
-            list.insertBefore(card, list.firstChild);
+            return resp.json();
+        }).then(function(data){
+            if (!data || !data.success || !data.publicacion) {
+                throw new Error('No se pudo crear la publicación.');
+            }
+
+            const sentinel = document.getElementById('homePublicacionesSentinel');
+            sentinel.insertAdjacentHTML('beforebegin', renderPublicationCard(data.publicacion));
             form.reset();
-            applyFilter();
+            updatePublicacionesEmptyState();
         }).catch(function(){ alert('No se pudo crear la publicación.'); });
     });
 
     // Filter "Propias"
     filterPropias.addEventListener('click', function(){
         filterMode = 'propias';
-        applyFilter();
         filterPropias.className = 'btn btn-primary';
         filterTodas.className = 'btn';
+        publicacionesScrollReady = false;
+        fetchPublicacionesChunk(true);
     });
 
     // Filter "Todas"
     filterTodas.addEventListener('click', function(){
         filterMode = 'todas';
-        applyFilter();
         filterTodas.className = 'btn btn-primary';
         filterPropias.className = 'btn';
+        publicacionesScrollReady = false;
+        fetchPublicacionesChunk(true);
     });
 
     // Edit modal: open and load data
@@ -1310,8 +1728,11 @@
                     return resp.json();
                 }).then(function(data){
                     if (data.success) {
-                        document.querySelector('[data-pub-id="' + pubId + '"]').closest('.pub-item').remove();
-                        alert('Publicación eliminada.');
+                        const item = document.querySelector('.pub-item[data-pub-id="' + pubId + '"]');
+                        if (item) {
+                            item.remove();
+                        }
+                        updatePublicacionesEmptyState();
                     } else {
                         alert('Error al eliminar.');
                     }
@@ -1333,8 +1754,13 @@
             return resp.json();
         }).then(function(data){
             if (data.success) {
-                const card = document.querySelector('[data-pub-id="' + pubId + '"]').closest('.pub-item');
-                card.querySelector('div:first-child').textContent = document.getElementById('editTitulo').value;
+                const card = document.querySelector('.pub-item[data-pub-id="' + pubId + '"]');
+                if (card) {
+                    const titleNode = card.querySelector('div:first-child');
+                    if (titleNode) {
+                        titleNode.textContent = document.getElementById('editTitulo').value;
+                    }
+                }
                 editModal.style.display = 'none';
                 alert('Publicación actualizada.');
             } else {
@@ -1343,19 +1769,8 @@
         }).catch(function(){ alert('Error al actualizar.'); });
     });
 
-    function applyFilter(){
-        document.querySelectorAll('.pub-item').forEach(function(el){
-            const creatorId = parseInt(el.getAttribute('data-creator-id'));
-            if (filterMode === 'propias') {
-                el.style.display = (creatorId === currentUserId) ? '' : 'none';
-            } else {
-                el.style.display = '';
-            }
-        });
-    }
-
-    // Apply default filter on load
-    applyFilter();
+    // Initial publications load (default: Todas)
+    startPublicacionesInfiniteScroll();
 
     // ===== DOCUMENTOS SECTION =====
     function parseJsonSafe(resp) {
@@ -1498,6 +1913,7 @@
             if (data.success) {
                 documentosCache = data.documentos || [];
                 applyDocumentosFilter();
+                markSectionAsSeen('documentos');
             } else {
                 list.innerHTML = '<div class="card" style="color:#c33;">' + escapeHtml(data.error || 'Error al cargar documentos.') + '</div>';
             }
@@ -1528,9 +1944,9 @@
                 '<div style="font-size:0.85rem;color:#555;margin-bottom:6px;"><strong>Visibilidad:</strong> ' + escapeHtml(visibilityLabel) + '</div>' +
                 '<div style="font-size:0.9rem;color:#444;margin-bottom:8px;">' + nl2br(escapeHtml(d.contenido_preview || 'Sin contenido')) + '</div>' +
                 '<div style="display:flex;gap:0.5rem;flex-wrap:wrap;">' +
-                '<a href="<?php echo BASE_URL; ?>?page=documentos&action=descargar&id=' + (d.id || 0) + '" target="_blank" class="btn btn-secondary" style="font-size:0.8rem;padding:0.35rem 0.7rem;">PDF</a>' +
-                (d.can_edit ? '<button type="button" class="btn btn-primary doc-edit-btn" data-doc-id="' + (d.id || 0) + '" style="font-size:0.8rem;padding:0.35rem 0.7rem;">Editar</button>' : '') +
-                (d.can_edit ? '<button type="button" class="btn doc-delete-btn" data-doc-id="' + (d.id || 0) + '" style="background:#dc3545;color:#fff;font-size:0.8rem;padding:0.35rem 0.7rem;">Eliminar</button>' : '') +
+                '<a href="<?php echo BASE_URL; ?>?page=documentos&action=descargar&id=' + (d.id || 0) + '" target="_blank" class="btn btn-secondary btn-sm">PDF</a>' +
+                (d.can_edit ? '<button type="button" class="btn btn-primary btn-sm doc-edit-btn" data-doc-id="' + (d.id || 0) + '">Editar</button>' : '') +
+                (d.can_edit ? '<button type="button" class="btn btn-danger btn-sm doc-delete-btn" data-doc-id="' + (d.id || 0) + '">Eliminar</button>' : '') +
                 '</div>' +
                 '</div>';
         });
@@ -1735,6 +2151,7 @@
         }).then(function(data){
             if (data.success && data.eventos) {
                 renderEventos(data.eventos);
+                markSectionAsSeen('eventos');
             } else {
                 eventosList.innerHTML = '<div class="card">No hay eventos.</div>';
             }
@@ -1757,9 +2174,9 @@
                         '<div style="font-size:0.85rem;color:#666;margin-bottom:8px;"><strong>📅 Fecha:</strong> '+escapeHtml(e.fecha)+'</div>' +
                         (e.ubicacion ? '<div style="font-size:0.85rem;color:#666;margin-bottom:8px;"><strong>📍 Ubicación:</strong> '+escapeHtml(e.ubicacion)+'</div>' : '') +
                         '<div style="font-size:0.85rem;color:#999;">Creado: '+escapeHtml(e.fecha_creacion)+'</div>' +
-                        '<div class="evento-actions" style="display:'+(((e.creado_por_id||0) === currentUserId) ? 'block' : 'none')+';margin-top:1rem;">' +
-                        '<a href="javascript:;" class="btn btn-secondary editEventoBtn" data-evento-id="'+(e.id||0)+'" style="font-size:0.85rem;padding:0.4rem 0.8rem;">Editar</a>' +
-                        '<a href="javascript:;" class="btn deleteEventoBtn" data-evento-id="'+(e.id||0)+'" style="background:#dc3545;color:#fff;font-size:0.85rem;padding:0.4rem 0.8rem;margin-left:0.5rem;">Eliminar</a>' +
+                        '<div class="evento-actions crud-actions" style="display:'+(((e.creado_por_id||0) === currentUserId) ? 'flex' : 'none')+';margin-top:1rem;">' +
+                        '<a href="javascript:;" class="btn btn-secondary btn-sm editEventoBtn" data-evento-id="'+(e.id||0)+'">Editar</a>' +
+                        '<a href="javascript:;" class="btn btn-danger btn-sm deleteEventoBtn" data-evento-id="'+(e.id||0)+'">Eliminar</a>' +
                         '</div></div>';
             });
         } else {

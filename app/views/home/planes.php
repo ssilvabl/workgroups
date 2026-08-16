@@ -53,7 +53,7 @@ $planes = $planes ?? [];
             <form method="POST" onsubmit="return confirm('¿Eliminar este plan?');">
                 <input type="hidden" name="crud_action" value="delete">
                 <input type="hidden" name="id" value="<?php echo (int)$plan['id']; ?>">
-                <button type="submit" class="btn" style="background:#dc3545;color:#fff;">Eliminar</button>
+                <button type="submit" class="btn btn-danger">Eliminar</button>
             </form>
         <?php else: ?>
             <div class="card-title"><?php echo htmlspecialchars($plan['nombre']); ?></div>

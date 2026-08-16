@@ -9,6 +9,8 @@ class EventoController {
         
         if ($ajax === 'list') {
             $this->listarAjax();
+        } elseif ($ajax === 'seen') {
+            $this->markSeenAjax();
         } elseif ($ajax === 'obtener') {
             $this->obtenerAjax();
         } else {
@@ -37,6 +39,26 @@ class EventoController {
         $eventos = $result->fetch_all(MYSQLI_ASSOC);
         
         json_success(['eventos' => $eventos ?: []]);
+    }
+
+    private function markSeenAjax() {
+        require_post_csrf_or_json($_POST['csrf_token'] ?? '');
+
+        $usuario_id = (int) ($_SESSION['usuario_id'] ?? 0);
+        $empresa_id = (int) ($_SESSION['empresa_id'] ?? 0);
+        if ($usuario_id <= 0) {
+            json_error('No autenticado', 401);
+        }
+
+        $conn = get_db_connection();
+        $stmt = $conn->prepare('SELECT COALESCE(MAX(id), 0) AS max_id FROM eventos WHERE empresa_id = ?');
+        $stmt->bind_param('i', $empresa_id);
+        $stmt->execute();
+        $maxId = (int) ($stmt->get_result()->fetch_assoc()['max_id'] ?? 0);
+        $stmt->close();
+
+        set_section_last_seen_id($conn, $usuario_id, 'eventos', $maxId);
+        json_success(['last_seen_item_id' => $maxId]);
     }
 
     private function obtenerAjax() {

@@ -23,7 +23,7 @@ class DashboardController {
         if ($usuario_rol === 'administrador') {
             // Admin: panel con secciones dinámicas de gestión global.
             $adminSection = trim($_GET['section'] ?? 'panel');
-            $allowedSections = ['panel', 'reportes', 'solicitudes', 'configuracion', 'departamentos'];
+            $allowedSections = ['panel', 'reportes', 'solicitudes', 'configuracion', 'departamentos', 'empresas'];
             if (!in_array($adminSection, $allowedSections, true)) {
                 $adminSection = 'panel';
             }
@@ -46,6 +46,12 @@ class DashboardController {
                 redirect_to(BASE_URL . '?page=dashboard&section=departamentos');
             }
 
+            if ($_SERVER['REQUEST_METHOD'] === 'POST' && $adminSection === 'empresas') {
+                require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=dashboard&section=empresas');
+                $this->handleAdminEmpresasPost($conn);
+                redirect_to(BASE_URL . '?page=dashboard&section=empresas');
+            }
+
             $adminData = $this->loadAdminSectionData($conn, $adminSection);
             extract($adminData);
 
@@ -54,11 +60,16 @@ class DashboardController {
                 exit;
             }
 
+            if (isset($_GET['ajax']) && $_GET['ajax'] === 'palette') {
+                $palette = get_active_palette();
+                json_success(['palette' => $palette]);
+            }
+
             require_once __DIR__ . '/../views/dashboard/admin_dashboard.php';
         } elseif ($usuario_rol === 'empresa') {
             // Empresa: dashboard dinámico de operaciones de su organización.
             $empresaSection = trim($_GET['section'] ?? 'inicio');
-            $allowedSections = ['inicio', 'empleados', 'reportes', 'solicitudes', 'configuracion', 'departamentos'];
+            $allowedSections = ['inicio', 'empleados', 'reportes', 'solicitudes', 'configuracion', 'departamentos', 'roles'];
             if (!in_array($empresaSection, $allowedSections, true)) {
                 $empresaSection = 'inicio';
             }
@@ -91,6 +102,12 @@ class DashboardController {
                 require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=dashboard&section=departamentos', 'Solicitud no válida.', 'dashboard_empresa');
                 $this->handleDepartamentosPost($conn, $empresaId, false);
                 redirect_to(BASE_URL . '?page=dashboard&section=departamentos');
+            }
+
+            if ($_SERVER['REQUEST_METHOD'] === 'POST' && $empresaSection === 'roles') {
+                require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=dashboard&section=roles', 'Solicitud no válida.', 'dashboard_empresa');
+                $this->handleEmpresaRolesPost($conn, $empresaId);
+                redirect_to(BASE_URL . '?page=dashboard&section=roles');
             }
 
             $empresaData = $this->loadEmpresaSectionData($conn, $empresaSection, $empresaId);
@@ -188,6 +205,7 @@ class DashboardController {
             $stmt->bind_param('i', $_SESSION['usuario_id']);
             $stmt->execute();
             $data['config'] = $stmt->get_result()->fetch_assoc();
+            $data['active_palette'] = get_active_palette();
             return $data;
         }
 
@@ -195,7 +213,103 @@ class DashboardController {
             return $this->loadDepartamentosSectionData($conn, (int) ($_SESSION['empresa_id'] ?? 0), true);
         }
 
+        if ($adminSection === 'empresas') {
+            return $this->loadAdminEmpresasData($conn);
+        }
+
         return $data;
+    }
+
+    private function loadAdminEmpresasData($conn) {
+        $empresas = [];
+        $result = $conn->query("SELECT id, nombre_empresa, nombre_completo, correo, estado, fecha_registro FROM usuarios WHERE rol = 'empresa' ORDER BY nombre_empresa ASC, id DESC");
+        if ($result) {
+            while ($row = $result->fetch_assoc()) {
+                $row['usuarios_relacionados'] = [];
+                $relatedStmt = $conn->prepare('SELECT id, nombre_completo, correo, rol, estado, empresa_id FROM usuarios WHERE empresa_id = ? ORDER BY nombre_completo ASC');
+                $relatedStmt->bind_param('i', $row['id']);
+                $relatedStmt->execute();
+                $related = $relatedStmt->get_result();
+                while ($relatedRow = $related->fetch_assoc()) {
+                    $row['usuarios_relacionados'][] = $relatedRow;
+                }
+                $relatedStmt->close();
+                $empresas[] = $row;
+            }
+        }
+
+        return ['empresas' => $empresas];
+    }
+
+    private function handleAdminEmpresasPost($conn) {
+        $action = trim($_POST['action'] ?? '');
+        $empresaId = (int) ($_POST['empresa_id'] ?? 0);
+
+        if ($action === 'delete_empresa') {
+            if ($empresaId <= 0) {
+                return;
+            }
+
+            $conn->query('DELETE FROM usuarios WHERE id = ' . (int) $empresaId . ' OR empresa_id = ' . (int) $empresaId);
+            $_SESSION['mensaje'] = 'Empresa eliminada correctamente.';
+            return;
+        }
+
+        $nombreEmpresa = trim($_POST['nombre_empresa'] ?? '');
+        $nombreResponsable = trim($_POST['nombre_completo'] ?? '');
+        $correo = trim($_POST['correo'] ?? '');
+        $password = trim($_POST['password'] ?? '');
+        $estado = trim($_POST['estado'] ?? 'activo');
+
+        if ($nombreEmpresa === '' || $nombreResponsable === '' || $correo === '') {
+            return;
+        }
+
+        if ($action === 'create_empresa') {
+            $check = $conn->prepare('SELECT id FROM usuarios WHERE correo = ? LIMIT 1');
+            $check->bind_param('s', $correo);
+            $check->execute();
+            $checkResult = $check->get_result();
+            if ($checkResult->num_rows > 0) {
+                $_SESSION['mensaje'] = 'Ya existe una empresa o usuario con ese correo.';
+                return;
+            }
+
+            $hash = password_hash($password !== '' ? $password : 'empresa123', PASSWORD_DEFAULT);
+            $rol = 'empresa';
+            $plan = 'inicio';
+            $stmt = $conn->prepare('INSERT INTO usuarios (nombre_empresa, nombre_completo, correo, password, rol, plan, estado) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            $stmt->bind_param('sssssss', $nombreEmpresa, $nombreResponsable, $correo, $hash, $rol, $plan, $estado);
+            $stmt->execute();
+            $newId = (int) $conn->insert_id;
+            $conn->query('UPDATE usuarios SET empresa_id = ' . $newId . ' WHERE id = ' . $newId);
+            $_SESSION['mensaje'] = 'Empresa creada correctamente.';
+            return;
+        }
+
+        if ($action === 'edit_empresa' && $empresaId > 0) {
+            $updateFields = ['nombre_empresa = ?', 'nombre_completo = ?', 'correo = ?', 'estado = ?'];
+            $types = 'ssss';
+            $params = [$nombreEmpresa, $nombreResponsable, $correo, $estado];
+
+            if ($password !== '') {
+                $updateFields[] = 'password = ?';
+                $types .= 's';
+                $params[] = password_hash($password, PASSWORD_DEFAULT);
+            }
+
+            $sql = 'UPDATE usuarios SET ' . implode(', ', $updateFields) . ' WHERE id = ? AND rol = ?';
+            $types .= 'is';
+            $params[] = $empresaId;
+            $params[] = 'empresa';
+
+            $stmt = $conn->prepare($sql);
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+
+            $_SESSION['mensaje'] = 'Empresa actualizada correctamente.';
+            return;
+        }
     }
 
     private function handleAdminConfiguracionPost($conn) {
@@ -231,6 +345,21 @@ class DashboardController {
         $stmt->bind_param('si', $tema, $_SESSION['usuario_id']);
         $stmt->execute();
 
+        $palettePrimary = normalize_hex_color($_POST['palette_primary'] ?? '#313640', '#313640');
+        $paletteSecondary = normalize_hex_color($_POST['palette_secondary'] ?? '#5B83A6', '#5B83A6');
+        $paletteAccent = normalize_hex_color($_POST['palette_accent'] ?? '#8697A6', '#8697A6');
+        $paletteLight = normalize_hex_color($_POST['palette_light'] ?? '#BFBAB8', '#BFBAB8');
+        $paletteSurface = normalize_hex_color($_POST['palette_surface'] ?? '#F3F2F1', '#F3F2F1');
+        $paletteText = normalize_hex_color($_POST['palette_text'] ?? '#0D0D0D', '#0D0D0D');
+        $palettePageBg = normalize_hex_color($_POST['palette_page_bg'] ?? '#FFFFFF', '#FFFFFF');
+        $paletteBorder = normalize_hex_color($_POST['palette_border'] ?? '#8697A6', '#8697A6');
+
+        $conn->query('UPDATE site_palettes SET is_active = 0 WHERE is_active = 1');
+        $stmt = $conn->prepare('INSERT INTO site_palettes (nombre, primary_color, secondary_color, accent_color, light_bg, surface_color, text_color, page_bg, border_color, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)');
+        $nombrePalette = 'Personalizada';
+        $stmt->bind_param('ssssssss', $nombrePalette, $palettePrimary, $paletteSecondary, $paletteAccent, $paletteLight, $paletteSurface, $paletteText, $palettePageBg, $paletteBorder);
+        $stmt->execute();
+
         $_SESSION['tema'] = $tema;
         $_SESSION['mensaje'] = 'Configuracion guardada correctamente.';
     }
@@ -243,13 +372,15 @@ class DashboardController {
         }
 
         $nuevo_estado = trim($_POST['estado'] ?? 'Pendiente');
+        $observaciones = trim((string) ($_POST['observaciones'] ?? ''));
         $allowed = ['Pendiente', 'En revisión', 'Completada'];
-        if (!in_array($nuevo_estado, $allowed, true)) {
+        if (!in_array($nuevo_estado, $allowed, true) || $observaciones === '') {
+            $_SESSION['mensaje'] = 'Debes completar la observación antes de guardar el estado.';
             return;
         }
 
-        $stmt = $conn->prepare('UPDATE solicitudes SET estado = ? WHERE id = ?');
-        $stmt->bind_param('si', $nuevo_estado, $solicitud_id);
+        $stmt = $conn->prepare('UPDATE solicitudes SET estado = ?, observaciones = ? WHERE id = ?');
+        $stmt->bind_param('ssi', $nuevo_estado, $observaciones, $solicitud_id);
         $stmt->execute();
         $_SESSION['mensaje'] = 'Estado actualizado correctamente.';
     }
@@ -260,24 +391,18 @@ class DashboardController {
         $departamentos = [];
         if ($isAdmin) {
             $sql = "SELECT d.*, u.nombre_empresa AS empresa_nombre,
-                    (SELECT GROUP_CONCAT(u2.id ORDER BY u2.nombre_completo SEPARATOR ',') FROM usuarios u2 WHERE u2.departamento_id = d.id) AS usuarios_ids,
-                    (SELECT GROUP_CONCAT(e2.id ORDER BY e2.nombre SEPARATOR ',') FROM empleados e2 WHERE e2.departamento_id = d.id) AS empleados_ids,
-                    (SELECT GROUP_CONCAT(u2.nombre_completo ORDER BY u2.nombre_completo SEPARATOR ' | ') FROM usuarios u2 WHERE u2.departamento_id = d.id) AS usuarios_nombres,
-                    (SELECT GROUP_CONCAT(e2.nombre ORDER BY e2.nombre SEPARATOR ' | ') FROM empleados e2 WHERE e2.departamento_id = d.id) AS empleados_nombres,
-                    (SELECT COUNT(*) FROM usuarios u3 WHERE u3.departamento_id = d.id) AS usuarios_count,
-                    (SELECT COUNT(*) FROM empleados e3 WHERE e3.departamento_id = d.id) AS empleados_count
+                    (SELECT GROUP_CONCAT(u2.id ORDER BY u2.nombre_completo SEPARATOR ',') FROM usuarios u2 WHERE u2.departamento_id = d.id AND u2.rol = 'colaborador') AS usuarios_ids,
+                    (SELECT GROUP_CONCAT(u2.nombre_completo ORDER BY u2.nombre_completo SEPARATOR ' | ') FROM usuarios u2 WHERE u2.departamento_id = d.id AND u2.rol = 'colaborador') AS usuarios_nombres,
+                    (SELECT COUNT(*) FROM usuarios u3 WHERE u3.departamento_id = d.id AND u3.rol = 'colaborador') AS usuarios_count
                 FROM departamentos d
                 LEFT JOIN usuarios u ON u.id = d.empresa_id
                 ORDER BY d.id DESC";
             $result = $conn->query($sql);
         } else {
             $sql = "SELECT d.*, u.nombre_empresa AS empresa_nombre,
-                    (SELECT GROUP_CONCAT(u2.id ORDER BY u2.nombre_completo SEPARATOR ',') FROM usuarios u2 WHERE u2.departamento_id = d.id) AS usuarios_ids,
-                    (SELECT GROUP_CONCAT(e2.id ORDER BY e2.nombre SEPARATOR ',') FROM empleados e2 WHERE e2.departamento_id = d.id) AS empleados_ids,
-                    (SELECT GROUP_CONCAT(u2.nombre_completo ORDER BY u2.nombre_completo SEPARATOR ' | ') FROM usuarios u2 WHERE u2.departamento_id = d.id) AS usuarios_nombres,
-                    (SELECT GROUP_CONCAT(e2.nombre ORDER BY e2.nombre SEPARATOR ' | ') FROM empleados e2 WHERE e2.departamento_id = d.id) AS empleados_nombres,
-                    (SELECT COUNT(*) FROM usuarios u3 WHERE u3.departamento_id = d.id) AS usuarios_count,
-                    (SELECT COUNT(*) FROM empleados e3 WHERE e3.departamento_id = d.id) AS empleados_count
+                    (SELECT GROUP_CONCAT(u2.id ORDER BY u2.nombre_completo SEPARATOR ',') FROM usuarios u2 WHERE u2.departamento_id = d.id AND u2.rol = 'colaborador') AS usuarios_ids,
+                    (SELECT GROUP_CONCAT(u2.nombre_completo ORDER BY u2.nombre_completo SEPARATOR ' | ') FROM usuarios u2 WHERE u2.departamento_id = d.id AND u2.rol = 'colaborador') AS usuarios_nombres,
+                    (SELECT COUNT(*) FROM usuarios u3 WHERE u3.departamento_id = d.id AND u3.rol = 'colaborador') AS usuarios_count
                 FROM departamentos d
                 LEFT JOIN usuarios u ON u.id = d.empresa_id
                 WHERE d.empresa_id = ?
@@ -313,18 +438,11 @@ class DashboardController {
             $data['departamento_empresas'] = $empresas;
 
             $usuarios = [];
-            $resultUsuarios = $conn->query("SELECT id, nombre_completo, correo, empresa_id, departamento_id FROM usuarios WHERE rol IN ('empresa', 'colaborador') ORDER BY nombre_completo ASC");
+            $resultUsuarios = $conn->query("SELECT id, nombre_completo, correo, empresa_id, departamento_id FROM usuarios WHERE rol = 'colaborador' ORDER BY nombre_completo ASC");
             if ($resultUsuarios) {
                 $usuarios = $resultUsuarios->fetch_all(MYSQLI_ASSOC);
             }
             $data['departamento_usuarios'] = $usuarios;
-
-            $empleados = [];
-            $resultEmpleados = $conn->query("SELECT id, nombre, correo, empresa_id, departamento_id FROM empleados ORDER BY nombre ASC");
-            if ($resultEmpleados) {
-                $empleados = $resultEmpleados->fetch_all(MYSQLI_ASSOC);
-            }
-            $data['departamento_empleados'] = $empleados;
         } else {
             $usuarios = [];
             $stmtUsuarios = $conn->prepare("SELECT id, nombre_completo, correo, empresa_id, departamento_id FROM usuarios WHERE empresa_id = ? AND rol = 'colaborador' ORDER BY nombre_completo ASC");
@@ -336,17 +454,6 @@ class DashboardController {
             }
             $stmtUsuarios->close();
             $data['departamento_usuarios'] = $usuarios;
-
-            $empleados = [];
-            $stmtEmpleados = $conn->prepare("SELECT id, nombre, correo, empresa_id, departamento_id FROM empleados WHERE empresa_id = ? ORDER BY nombre ASC");
-            $stmtEmpleados->bind_param('i', $empresaId);
-            $stmtEmpleados->execute();
-            $resultEmpleados = $stmtEmpleados->get_result();
-            if ($resultEmpleados) {
-                $empleados = $resultEmpleados->fetch_all(MYSQLI_ASSOC);
-            }
-            $stmtEmpleados->close();
-            $data['departamento_empleados'] = $empleados;
         }
 
         return $data;
@@ -361,11 +468,6 @@ class DashboardController {
             }
 
             $stmt = $conn->prepare('UPDATE usuarios SET departamento_id = NULL WHERE departamento_id = ?');
-            $stmt->bind_param('i', $departamentoId);
-            $stmt->execute();
-            $stmt->close();
-
-            $stmt = $conn->prepare('UPDATE empleados SET departamento_id = NULL WHERE departamento_id = ?');
             $stmt->bind_param('i', $departamentoId);
             $stmt->execute();
             $stmt->close();
@@ -396,7 +498,6 @@ class DashboardController {
             $departamentoEmpresaId = (int) $empresaId;
         }
         $usuariosIds = array_filter(array_map('intval', $_POST['usuarios'] ?? []));
-        $empleadosIds = array_filter(array_map('intval', $_POST['empleados'] ?? []));
 
         if ($nombre === '') {
             $_SESSION['mensaje'] = 'El nombre del departamento es obligatorio.';
@@ -421,24 +522,11 @@ class DashboardController {
         $stmt->execute();
         $stmt->close();
 
-        $stmt = $conn->prepare('UPDATE empleados SET departamento_id = NULL WHERE departamento_id = ?');
-        $stmt->bind_param('i', $departamentoId);
-        $stmt->execute();
-        $stmt->close();
-
         if (!empty($usuariosIds)) {
-            $stmt = $conn->prepare('UPDATE usuarios SET departamento_id = ? WHERE id = ? AND empresa_id = ?');
+            $stmt = $conn->prepare('UPDATE usuarios SET departamento_id = ? WHERE id = ? AND empresa_id = ? AND rol = ?');
+            $rolColaborador = 'colaborador';
             foreach ($usuariosIds as $usuarioId) {
-                $stmt->bind_param('iii', $departamentoId, $usuarioId, $departamentoEmpresaId);
-                $stmt->execute();
-            }
-            $stmt->close();
-        }
-
-        if (!empty($empleadosIds)) {
-            $stmt = $conn->prepare('UPDATE empleados SET departamento_id = ? WHERE id = ? AND empresa_id = ?');
-            foreach ($empleadosIds as $empleadoId) {
-                $stmt->bind_param('iii', $departamentoId, $empleadoId, $departamentoEmpresaId);
+                $stmt->bind_param('iiis', $departamentoId, $usuarioId, $departamentoEmpresaId, $rolColaborador);
                 $stmt->execute();
             }
             $stmt->close();
@@ -510,6 +598,7 @@ class DashboardController {
                 $empleados[] = $row;
             }
             $data['empleados'] = $empleados;
+            $data['empresa_roles'] = $this->loadEmpresaRolesData($conn, $empresaId)['roles'];
             $data['empleado_creado_resumen'] = $_SESSION['empleado_creado_resumen'] ?? null;
             if (isset($_SESSION['empleado_creado_resumen'])) {
                 unset($_SESSION['empleado_creado_resumen']);
@@ -615,7 +704,133 @@ class DashboardController {
             return $this->loadDepartamentosSectionData($conn, $empresaId, false);
         }
 
+        if ($empresaSection === 'roles') {
+            return $this->loadEmpresaRolesData($conn, $empresaId);
+        }
+
         return $data;
+    }
+
+    private function getEmpresaRoleNames($conn, $empresaId) {
+        $names = [];
+        $stmt = $conn->prepare('SELECT nombre FROM empresa_roles WHERE empresa_id = ? ORDER BY nombre ASC');
+        $stmt->bind_param('i', $empresaId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $names[] = $row['nombre'];
+        }
+        $stmt->close();
+        return $names;
+    }
+
+    private function loadEmpresaRolesData($conn, $empresaId) {
+        $roles = [];
+        $stmt = $conn->prepare('SELECT id, nombre, descripcion, estado, fecha_creacion FROM empresa_roles WHERE empresa_id = ? ORDER BY nombre ASC');
+        $stmt->bind_param('i', $empresaId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $roles[] = $row;
+        }
+        $stmt->close();
+
+        $selectedRole = trim($_GET['role'] ?? '');
+        $usuariosPorRol = [];
+        if ($selectedRole !== '') {
+            $stmt = $conn->prepare('SELECT e.id, e.nombre, e.correo, e.estado, e.departamento, e.rol, e.fecha_creacion FROM empleados e WHERE e.empresa_id = ? AND e.rol = ? ORDER BY e.nombre ASC');
+            $stmt->bind_param('is', $empresaId, $selectedRole);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $usuariosPorRol[] = $row;
+            }
+            $stmt->close();
+        }
+
+        return [
+            'roles' => $roles,
+            'selected_role' => $selectedRole,
+            'usuarios_por_rol' => $usuariosPorRol,
+        ];
+    }
+
+    private function handleEmpresaRolesPost($conn, $empresaId) {
+        $action = trim($_POST['action'] ?? '');
+
+        if ($action === 'save_role') {
+            $roleId = (int) ($_POST['role_id'] ?? 0);
+            $nombre = trim($_POST['nombre'] ?? '');
+            $descripcion = trim($_POST['descripcion'] ?? '');
+            $estado = trim($_POST['estado'] ?? 'Activo');
+            if (!in_array($estado, ['Activo', 'Inactivo'], true)) {
+                $estado = 'Activo';
+            }
+
+            if ($nombre === '') {
+                set_flash('dashboard_empresa', 'El nombre del rol es obligatorio.');
+                return;
+            }
+
+            if ($roleId > 0) {
+                $stmt = $conn->prepare('UPDATE empresa_roles SET nombre = ?, descripcion = ?, estado = ? WHERE id = ? AND empresa_id = ?');
+                $stmt->bind_param('sssii', $nombre, $descripcion, $estado, $roleId, $empresaId);
+                $stmt->execute();
+                $stmt->close();
+                set_flash('dashboard_empresa', 'Rol actualizado correctamente.');
+                return;
+            }
+
+            $stmt = $conn->prepare('SELECT id FROM empresa_roles WHERE empresa_id = ? AND nombre = ? LIMIT 1');
+            $stmt->bind_param('is', $empresaId, $nombre);
+            $stmt->execute();
+            if ($stmt->get_result()->fetch_assoc()) {
+                $stmt->close();
+                set_flash('dashboard_empresa', 'Ya existe un rol con ese nombre.');
+                return;
+            }
+            $stmt->close();
+
+            $stmt = $conn->prepare('INSERT INTO empresa_roles (empresa_id, nombre, descripcion, estado) VALUES (?, ?, ?, ?)');
+            $stmt->bind_param('isss', $empresaId, $nombre, $descripcion, $estado);
+            $stmt->execute();
+            $stmt->close();
+            set_flash('dashboard_empresa', 'Rol creado correctamente.');
+            return;
+        }
+
+        if ($action === 'delete_role') {
+            $roleId = (int) ($_POST['role_id'] ?? 0);
+            if ($roleId <= 0) {
+                return;
+            }
+
+            $stmt = $conn->prepare('SELECT nombre FROM empresa_roles WHERE id = ? AND empresa_id = ? LIMIT 1');
+            $stmt->bind_param('ii', $roleId, $empresaId);
+            $stmt->execute();
+            $role = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$role) {
+                return;
+            }
+
+            $roleName = $role['nombre'];
+            $stmt = $conn->prepare('SELECT COUNT(*) as total FROM empleados WHERE empresa_id = ? AND rol = ?');
+            $stmt->bind_param('is', $empresaId, $roleName);
+            $stmt->execute();
+            $countRow = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if ((int) ($countRow['total'] ?? 0) > 0) {
+                set_flash('dashboard_empresa', 'No puedes eliminar un rol con colaboradores asignados.');
+                return;
+            }
+
+            $stmt = $conn->prepare('DELETE FROM empresa_roles WHERE id = ? AND empresa_id = ?');
+            $stmt->bind_param('ii', $roleId, $empresaId);
+            $stmt->execute();
+            $stmt->close();
+            set_flash('dashboard_empresa', 'Rol eliminado correctamente.');
+        }
     }
 
     private function handleEmpresaEmpleadosPost($conn, $empresaId) {
@@ -629,9 +844,20 @@ class DashboardController {
             $estado = trim($_POST['estado'] ?? 'Activo');
             $requiereCorreo = trim($_POST['requiere_correo'] ?? 'no') === 'si';
             $correo = trim($_POST['correo'] ?? '');
+            $roleNames = $this->getEmpresaRoleNames($conn, $empresaId);
+
+            if (empty($roleNames)) {
+                set_flash('dashboard_empresa', 'Debes crear al menos un rol en Gestión de roles antes de crear colaboradores.');
+                return;
+            }
 
             if ($nombre === '' || $departamento === '' || $rol === '') {
                 set_flash('dashboard_empresa', 'Completa todos los campos del empleado.');
+                return;
+            }
+
+            if (!in_array($rol, $roleNames, true)) {
+                set_flash('dashboard_empresa', 'El rol seleccionado no es válido para tu empresa.');
                 return;
             }
 
@@ -828,7 +1054,9 @@ class DashboardController {
 
         if ($action === 'cancelar') {
             $solicitud_id = (int) ($_POST['solicitud_id'] ?? 0);
-            if ($solicitud_id <= 0) {
+            $observaciones = trim((string) ($_POST['observaciones'] ?? ''));
+            if ($solicitud_id <= 0 || $observaciones === '') {
+                set_flash('dashboard_empresa', 'Debes escribir una observación para cancelar la solicitud.');
                 return;
             }
 
@@ -838,8 +1066,8 @@ class DashboardController {
             $row = $stmt_check->get_result()->fetch_assoc();
             if ($row && (int) $row['origen_id'] === $usuario_id && $row['estado'] !== 'Completada' && $row['estado'] !== 'Cancelada') {
                 $estado_cancelado = 'Cancelada';
-                $stmt_upd = $conn->prepare('UPDATE solicitudes SET estado = ? WHERE id = ?');
-                $stmt_upd->bind_param('si', $estado_cancelado, $solicitud_id);
+                $stmt_upd = $conn->prepare('UPDATE solicitudes SET estado = ?, observaciones = ? WHERE id = ?');
+                $stmt_upd->bind_param('ssi', $estado_cancelado, $observaciones, $solicitud_id);
                 $stmt_upd->execute();
                 set_flash('dashboard_empresa', 'Solicitud cancelada.');
             }
@@ -848,9 +1076,10 @@ class DashboardController {
         if ($action === 'update_estado_empleado') {
             $solicitud_id = (int) ($_POST['solicitud_id'] ?? 0);
             $nuevo_estado = trim($_POST['estado'] ?? 'Pendiente');
+            $observaciones = trim((string) ($_POST['observaciones'] ?? ''));
             $allowed = ['Pendiente', 'En revisión', 'Completada'];
-            if ($solicitud_id <= 0 || !in_array($nuevo_estado, $allowed, true)) {
-                set_flash('dashboard_empresa', 'No se pudo actualizar el estado de la solicitud.');
+            if ($solicitud_id <= 0 || !in_array($nuevo_estado, $allowed, true) || $observaciones === '') {
+                set_flash('dashboard_empresa', 'Debes completar la observación antes de guardar el estado.');
                 return;
             }
 
@@ -863,8 +1092,8 @@ class DashboardController {
                 return;
             }
 
-            $stmt = $conn->prepare('UPDATE solicitudes SET estado = ? WHERE id = ?');
-            $stmt->bind_param('si', $nuevo_estado, $solicitud_id);
+            $stmt = $conn->prepare('UPDATE solicitudes SET estado = ?, observaciones = ? WHERE id = ?');
+            $stmt->bind_param('ssi', $nuevo_estado, $observaciones, $solicitud_id);
             $stmt->execute();
             set_flash('dashboard_empresa', 'Estado de solicitud de empleado actualizado.');
             return;

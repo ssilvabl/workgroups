@@ -26,6 +26,10 @@
                 <label for="password">Contraseña</label>
                 <input type="password" id="password" name="password" required>
             </div>
+            <div class="form-group" style="display:flex; align-items:center; gap:0.6rem; margin-top:0.5rem;">
+                <input type="checkbox" id="remember_me" name="remember_me" value="1">
+                <label for="remember_me" style="margin:0;">Recordar inicio de sesión</label>
+            </div>
             <button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.75rem;">Ingresar</button>
         </form>
         

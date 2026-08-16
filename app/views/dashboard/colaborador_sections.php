@@ -94,7 +94,7 @@
                                     <?php echo csrf_field(); ?>
                                     <input type="hidden" name="action" value="cancelar">
                                     <input type="hidden" name="solicitud_id" value="<?php echo (int)$solicitud['id']; ?>">
-                                    <button class="btn" style="background:#dc3545;color:#fff;padding:0.25rem 0.6rem;font-size:0.8rem;">Cancelar</button>
+                                    <button class="btn btn-danger btn-sm">Cancelar</button>
                                 </form>
                             <?php else: ?>
                                 <small style="color:#666;">Sin acciones</small>

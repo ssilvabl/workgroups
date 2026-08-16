@@ -19,6 +19,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+restore_remembered_session();
 apply_security_headers();
 refresh_authenticated_session();
 

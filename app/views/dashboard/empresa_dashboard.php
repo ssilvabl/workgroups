@@ -1,20 +1,23 @@
 <?php require_once dirname(__DIR__) . '/layouts/header.php'; ?>
 <?php $empresaSection = $empresaSection ?? 'inicio'; ?>
 
+<div class="home-fluid-shell">
 <div class="dashboard-layout">
     <aside class="sidebar">
         <h3 style="color: white;">Empresa</h3>
         <a class="sidebar-item <?php echo ($empresaSection === 'inicio') ? 'active' : ''; ?>" data-empresa-section="inicio" href="<?php echo BASE_URL; ?>?page=dashboard&section=inicio"><span>Inicio</span></a>
-        <a class="sidebar-item <?php echo ($empresaSection === 'empleados') ? 'active' : ''; ?>" data-empresa-section="empleados" href="<?php echo BASE_URL; ?>?page=dashboard&section=empleados"><span>Gestion de empleados</span></a>
+        <a class="sidebar-item <?php echo ($empresaSection === 'empleados') ? 'active' : ''; ?>" data-empresa-section="empleados" href="<?php echo BASE_URL; ?>?page=dashboard&section=empleados"><span>Gestión de empleados</span></a>
         <a class="sidebar-item <?php echo ($empresaSection === 'reportes') ? 'active' : ''; ?>" data-empresa-section="reportes" href="<?php echo BASE_URL; ?>?page=dashboard&section=reportes"><span>Reportes</span></a>
         <a class="sidebar-item <?php echo ($empresaSection === 'solicitudes') ? 'active' : ''; ?>" data-empresa-section="solicitudes" href="<?php echo BASE_URL; ?>?page=dashboard&section=solicitudes"><span>Solicitudes</span></a>
-        <a class="sidebar-item <?php echo ($empresaSection === 'departamentos') ? 'active' : ''; ?>" data-empresa-section="departamentos" href="<?php echo BASE_URL; ?>?page=dashboard&section=departamentos"><span>Gestion de Departamentos</span></a>
-        <a class="sidebar-item <?php echo ($empresaSection === 'configuracion') ? 'active' : ''; ?>" data-empresa-section="configuracion" href="<?php echo BASE_URL; ?>?page=dashboard&section=configuracion"><span>Configuracion</span></a>
+        <a class="sidebar-item <?php echo ($empresaSection === 'departamentos') ? 'active' : ''; ?>" data-empresa-section="departamentos" href="<?php echo BASE_URL; ?>?page=dashboard&section=departamentos"><span>Dependencias</span></a>
+        <a class="sidebar-item <?php echo ($empresaSection === 'roles') ? 'active' : ''; ?>" data-empresa-section="roles" href="<?php echo BASE_URL; ?>?page=dashboard&section=roles"><span>Gestión de roles</span></a>
+        <a class="sidebar-item <?php echo ($empresaSection === 'configuracion') ? 'active' : ''; ?>" data-empresa-section="configuracion" href="<?php echo BASE_URL; ?>?page=dashboard&section=configuracion"><span>Configuración</span></a>
     </aside>
     
     <div class="main-content" id="empresaContent">
         <?php require __DIR__ . '/empresa_sections.php'; ?>
     </div>
+</div>
 </div>
 
 <script>
@@ -43,7 +46,7 @@
         const idInput = form.querySelector('input[name="empleado_id"]');
         const nombreInput = form.querySelector('input[name="nombre"]');
         const departamentoInput = form.querySelector('input[name="departamento"]');
-        const rolInput = form.querySelector('input[name="rol"]');
+        const rolInput = form.querySelector('[name="rol"]');
         const requiereCorreoInput = form.querySelector('select[name="requiere_correo"]');
         const correoGroup = form.querySelector('#empleadoCorreoGroup');
         const correoInput = form.querySelector('input[name="correo"]');
@@ -69,7 +72,9 @@
             idInput.value = '';
             nombreInput.value = '';
             departamentoInput.value = '';
-            rolInput.value = '';
+            if (rolInput && typeof rolInput.value !== 'undefined') {
+                rolInput.value = '';
+            }
             if (requiereCorreoInput) {
                 requiereCorreoInput.value = 'no';
             }
@@ -92,7 +97,9 @@
                 idInput.value = empleado.id || '';
                 nombreInput.value = empleado.nombre || '';
                 departamentoInput.value = empleado.departamento || '';
-                rolInput.value = empleado.rol || '';
+                if (rolInput && typeof rolInput.value !== 'undefined') {
+                    rolInput.value = empleado.rol || '';
+                }
                 if (correoInput) {
                     correoInput.value = empleado.correo || '';
                 }
@@ -130,17 +137,16 @@
         const nombreInput = form.querySelector('input[name="nombre"]');
         const responsableInput = form.querySelector('input[name="responsable"]');
         const estadoInput = form.querySelector('select[name="estado"]');
-        const usuariosSelect = form.querySelector('select[name="usuarios[]"]');
-        const empleadosSelect = form.querySelector('select[name="empleados[]"]');
+        const usuariosChecks = form.querySelectorAll('input[name="usuarios[]"]');
         const title = content.querySelector('#departamentoFormTitle');
         const submitBtn = form.querySelector('button[type="submit"]');
         const cancelBtn = content.querySelector('#departamentoCancelEdit');
 
-        const resetSelect = function(select, values) {
-            if (!select) return;
+        const resetChecks = function(items, values) {
+            if (!items || !items.length) return;
             const wanted = Array.isArray(values) ? values.map(String) : [];
-            Array.from(select.options).forEach(function(option){
-                option.selected = wanted.indexOf(String(option.value)) !== -1;
+            items.forEach(function(item){
+                item.checked = wanted.indexOf(String(item.value)) !== -1;
             });
         };
 
@@ -149,8 +155,7 @@
             nombreInput.value = '';
             responsableInput.value = '';
             estadoInput.value = 'Activo';
-            resetSelect(usuariosSelect, []);
-            resetSelect(empleadosSelect, []);
+            resetChecks(usuariosChecks, []);
             if (title) title.textContent = 'Crear departamento';
             if (submitBtn) submitBtn.textContent = 'Guardar departamento';
             if (cancelBtn) cancelBtn.style.display = 'none';
@@ -166,8 +171,7 @@
                 nombreInput.value = departamento.nombre || '';
                 responsableInput.value = departamento.responsable || '';
                 estadoInput.value = departamento.estado || 'Activo';
-                resetSelect(usuariosSelect, departamento.usuarios_ids || []);
-                resetSelect(empleadosSelect, departamento.empleados_ids || []);
+                resetChecks(usuariosChecks, departamento.usuarios_ids || []);
                 if (title) title.textContent = 'Editar departamento';
                 if (submitBtn) submitBtn.textContent = 'Actualizar departamento';
                 if (cancelBtn) cancelBtn.style.display = 'inline-block';
@@ -262,6 +266,8 @@
     });
 
     bindEmpleadosEditor();
+    bindDepartamentosEditor();
+    bindDepartamentoFilters();
 })();
 </script>
 
