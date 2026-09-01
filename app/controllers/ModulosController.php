@@ -472,12 +472,14 @@ class ModulosController {
         if ($action === 'eliminar') {
             $id = (int)($_GET['id'] ?? 0);
             require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=usuarios');
-            if ($id > 0) {
+            if ($id > 0 && $id !== (int) ($_SESSION['usuario_id'] ?? 0)) {
                 $stmt = $conn->prepare('DELETE FROM usuarios WHERE id = ?');
                 $stmt->bind_param('i', $id);
                 $stmt->execute();
                 require_once __DIR__ . '/../helpers.php';
                 log_activity($_SESSION['usuario_id'], $_SESSION['usuario_nombre'] ?? '', 'Eliminó usuario', 'ID: ' . $id);
+            } else {
+                $_SESSION['mensaje'] = 'No puedes eliminar tu propio usuario.';
             }
             redirect_to(BASE_URL . '?page=usuarios');
         }

@@ -23,7 +23,7 @@ class DashboardController {
         if ($usuario_rol === 'administrador') {
             // Admin: panel con secciones dinámicas de gestión global.
             $adminSection = trim($_GET['section'] ?? 'panel');
-            $allowedSections = ['panel', 'reportes', 'solicitudes', 'configuracion', 'departamentos', 'empresas'];
+            $allowedSections = ['panel', 'reportes', 'solicitudes', 'preguntas', 'configuracion', 'departamentos', 'empresas'];
             if (!in_array($adminSection, $allowedSections, true)) {
                 $adminSection = 'panel';
             }
@@ -38,6 +38,12 @@ class DashboardController {
                 require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=dashboard&section=solicitudes');
                 $this->handleAdminSolicitudesPost($conn);
                 redirect_to(BASE_URL . '?page=dashboard&section=solicitudes');
+            }
+
+            if ($_SERVER['REQUEST_METHOD'] === 'POST' && $adminSection === 'preguntas') {
+                require_valid_csrf_or_redirect($_POST['csrf_token'] ?? '', BASE_URL . '?page=dashboard&section=preguntas');
+                $this->handlePreguntasPost($conn);
+                redirect_to(BASE_URL . '?page=dashboard&section=preguntas');
             }
 
             if ($_SERVER['REQUEST_METHOD'] === 'POST' && $adminSection === 'departamentos') {
@@ -200,6 +206,15 @@ class DashboardController {
             return $data;
         }
 
+        if ($adminSection === 'preguntas') {
+            $data['contactos'] = [];
+            $result = safe_query($conn, 'SELECT * FROM contactos ORDER BY fecha_creacion DESC, id DESC');
+            if ($result) {
+                $data['contactos'] = $result->fetch_all(MYSQLI_ASSOC);
+            }
+            return $data;
+        }
+
         if ($adminSection === 'configuracion') {
             $stmt = $conn->prepare('SELECT nombre_completo, correo, tema, notificaciones FROM usuarios WHERE id = ? LIMIT 1');
             $stmt->bind_param('i', $_SESSION['usuario_id']);
@@ -218,6 +233,22 @@ class DashboardController {
         }
 
         return $data;
+    }
+
+    private function handlePreguntasPost($conn) {
+        $id = (int) ($_POST['contacto_id'] ?? 0);
+        $estado = trim($_POST['estado'] ?? '');
+        $observaciones = trim($_POST['observaciones'] ?? '');
+        $estadosPermitidos = ['Resuelto', 'Pendiente', 'Cancelado'];
+        if ($id <= 0 || !in_array($estado, $estadosPermitidos, true) || $observaciones === '') {
+            $_SESSION['mensaje'] = 'El estado y la observación son obligatorios.';
+            return;
+        }
+        $stmt = $conn->prepare('UPDATE contactos SET estado = ?, observaciones = ? WHERE id = ?');
+        $stmt->bind_param('ssi', $estado, $observaciones, $id);
+        $stmt->execute();
+        $stmt->close();
+        $_SESSION['mensaje'] = 'Pregunta actualizada correctamente.';
     }
 
     private function loadAdminEmpresasData($conn) {

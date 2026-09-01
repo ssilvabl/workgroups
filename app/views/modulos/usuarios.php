@@ -9,6 +9,7 @@
         <a class="sidebar-item" href="<?php echo BASE_URL; ?>?page=dashboard&section=empresas"><span>Gestión de Empresas</span></a>
         <a class="sidebar-item" href="<?php echo BASE_URL; ?>?page=dashboard&section=reportes"><span>Reportes</span></a>
         <a class="sidebar-item" href="<?php echo BASE_URL; ?>?page=dashboard&section=solicitudes"><span>Solicitudes</span></a>
+        <a class="sidebar-item" href="<?php echo BASE_URL; ?>?page=dashboard&section=preguntas"><span>Preguntas/Respuestas</span></a>
         <a class="sidebar-item" href="<?php echo BASE_URL; ?>?page=dashboard&section=departamentos"><span>Dependencias</span></a>
         <a class="sidebar-item" href="<?php echo BASE_URL; ?>?page=dashboard&section=configuracion"><span>Configuración</span></a>
     </aside>
@@ -57,10 +58,12 @@
                                     <?php echo csrf_field(); ?>
                                     <button type="submit" class="btn btn-secondary btn-sm">Reset</button>
                                 </form>
+                                <?php if ((int) $u['id'] !== (int) ($_SESSION['usuario_id'] ?? 0)): ?>
                                 <form method="POST" action="<?php echo BASE_URL; ?>?page=usuarios&action=eliminar&id=<?php echo $u['id']; ?>" style="display:inline;" onsubmit="return confirm('¿Eliminar usuario?');">
                                     <?php echo csrf_field(); ?>
                                     <button type="submit" class="btn btn-danger btn-sm">Eliminar</button>
                                 </form>
+                                <?php endif; ?>
                                 </div>
                             </td>
                         </tr>

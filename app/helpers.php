@@ -414,7 +414,12 @@ function is_ajax_request() {
 }
 
 function is_secure_request() {
-    return !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        return true;
+    }
+
+    // Hostinger y otros hostings sirven HTTPS detrás de un proxy que reenvía por HTTP interno.
+    return !empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https';
 }
 
 function apply_security_headers() {
@@ -456,7 +461,7 @@ function set_remember_cookie($email, $passwordHash, $days = 30) {
     setcookie(remember_cookie_name(), $payload, [
         'expires' => $expires,
         'path' => '/',
-        'secure' => false,
+        'secure' => is_secure_request(),
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
@@ -466,7 +471,7 @@ function clear_remember_cookie() {
     setcookie(remember_cookie_name(), '', [
         'expires' => time() - 3600,
         'path' => '/',
-        'secure' => false,
+        'secure' => is_secure_request(),
         'httponly' => true,
         'samesite' => 'Lax',
     ]);

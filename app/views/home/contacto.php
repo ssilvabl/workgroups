@@ -2,10 +2,17 @@
 
 <h2>Contacto</h2>
 
+<?php if (!empty($contactStatus)): ?>
+    <div class="alert alert-<?php echo $contactStatus['type'] === 'success' ? 'success' : 'danger'; ?>">
+        <?php echo htmlspecialchars($contactStatus['message']); ?>
+    </div>
+<?php endif; ?>
+
 <div style="max-width: 600px; margin: 0 auto;">
     <div class="card">
         <h3 style="margin-bottom: 1.5rem;">Envíanos un mensaje</h3>
         <form method="POST">
+            <?php echo csrf_field(); ?>
             <div class="form-group">
                 <label for="nombre">Nombre</label>
                 <input type="text" id="nombre" name="nombre" required>

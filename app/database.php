@@ -129,9 +129,14 @@ function get_db_connection() {
         return $conn;
     }
 
-    $conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME);
-    if ($conn->connect_error) {
-        throw new Exception('No se pudo conectar a MySQL: ' . $conn->connect_error);
+    $conn = mysqli_init();
+    // Evita que una conexión lenta/inalcanzable deje la petición colgada hasta el timeout del servidor web.
+    $conn->options(MYSQLI_OPT_CONNECT_TIMEOUT, 5);
+    try {
+        $conn->real_connect(DB_HOST, DB_USER, DB_PASS, DB_NAME);
+    } catch (mysqli_sql_exception $e) {
+        $conn = null;
+        throw new Exception('No se pudo conectar a MySQL: ' . $e->getMessage());
     }
 
     $conn->set_charset('utf8mb4');
@@ -144,8 +149,23 @@ function get_db_connection() {
 }
 
 // Crea las tablas y los datos de prueba que usa la app.
+// Sube este número cuando agregues tablas/columnas nuevas al bootstrap.
+define('SCHEMA_VERSION', 2);
+
 function ensure_schema() {
     $conn = get_db_connection();
+
+    // Evita repetir todo el bootstrap (decenas de consultas) en cada petición cuando ya está al día.
+    safe_query($conn, "CREATE TABLE IF NOT EXISTS schema_meta (id TINYINT PRIMARY KEY, version INT NOT NULL)");
+    $versionResult = safe_query($conn, "SELECT version FROM schema_meta WHERE id = 1");
+    $currentVersion = 0;
+    if ($versionResult) {
+        $versionRow = $versionResult->fetch_assoc();
+        $currentVersion = (int) ($versionRow['version'] ?? 0);
+    }
+    if ($currentVersion >= SCHEMA_VERSION) {
+        return;
+    }
 
     // Tabla de usuarios del sistema.
     safe_query($conn, "CREATE TABLE IF NOT EXISTS usuarios (
@@ -363,6 +383,19 @@ function ensure_schema() {
         safe_query($conn, "ALTER TABLE solicitudes MODIFY estado VARCHAR(50) NOT NULL DEFAULT 'Pendiente'");
     }
 
+    safe_query($conn, "CREATE TABLE IF NOT EXISTS contactos (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        nombre VARCHAR(150) NOT NULL,
+        correo VARCHAR(150) NOT NULL,
+        mensaje TEXT NOT NULL,
+        estado VARCHAR(30) NOT NULL DEFAULT 'Pendiente',
+        observaciones TEXT DEFAULT NULL,
+        fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        fecha_actualizacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )");
+    ensure_column($conn, 'contactos', 'observaciones', 'TEXT DEFAULT NULL');
+    ensure_column($conn, 'contactos', 'fecha_actualizacion', 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP');
+
     // Tabla de departamentos.
     safe_query($conn, "CREATE TABLE IF NOT EXISTS departamentos (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -509,4 +542,6 @@ function ensure_schema() {
             (2, 'Operaciones', 'Rol operativo general', 'Activo'),
             (2, 'Comercial', 'Rol de apoyo comercial', 'Activo')");
     }
+
+    safe_query($conn, "INSERT INTO schema_meta (id, version) VALUES (1, " . SCHEMA_VERSION . ") ON DUPLICATE KEY UPDATE version = VALUES(version)");
 }

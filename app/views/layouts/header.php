@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>WorkGroups - Plataforma Colaborativa Empresarial</title>
+    <link rel="icon" type="image/png" href="<?php echo rtrim(BASE_URL, '/') . '/public/img/favicon.png'; ?>">
+    <link rel="shortcut icon" href="<?php echo rtrim(BASE_URL, '/') . '/public/img/favicon.png'; ?>">
     <link rel="stylesheet" href="<?php echo rtrim(BASE_URL, '/') . '/public/css/style.css'; ?>">
 </head>
 <?php

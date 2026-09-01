@@ -28,7 +28,7 @@ $planes = $planes ?? [];
 </div>
 <?php endif; ?>
 
-<div class="grid">
+<div class="plans-grid">
 <?php foreach ($planes as $plan): ?>
     <div class="card">
         <?php if ($isAdmin): ?>
@@ -66,7 +66,7 @@ $planes = $planes ?? [];
                     <?php endif; ?>
                 <?php endforeach; ?>
             </ul>
-            <a class="btn <?php echo ((int)$plan['destacado'] === 1) ? 'btn-secondary' : 'btn-primary'; ?>" style="width: 100%; display:inline-block; text-align:center;" href="<?php echo htmlspecialchars($plan['cta_url']); ?>" target="_blank"><?php echo htmlspecialchars($plan['cta_texto']); ?></a>
+            <a class="btn plan-action <?php echo ((int)$plan['destacado'] === 1) ? 'btn-secondary' : 'btn-primary'; ?>" href="<?php echo htmlspecialchars($plan['cta_url']); ?>" target="_blank"><?php echo htmlspecialchars($plan['cta_texto']); ?></a>
         <?php endif; ?>
     </div>
 <?php endforeach; ?>

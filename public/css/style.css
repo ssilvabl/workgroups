@@ -25,6 +25,13 @@
     --shadow-lift: 0 16px 36px rgba(49, 54, 64, 0.18);
 }
 
+:root {
+    --report-color-1: #5B83A6;
+    --report-color-2: #E09F3E;
+    --report-color-3: #4E9F75;
+    --report-color-4: #C85C5C;
+}
+
 /* Tema oscuro: redefine variables cuando body tiene la clase theme-dark */
 body.theme-dark {
     --primary-color: #5B83A6;
@@ -373,6 +380,205 @@ textarea {
     grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
     gap: 2rem;
     margin-bottom: 2rem;
+}
+
+.plans-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2rem;
+    margin-bottom: 2rem;
+}
+
+.plans-grid > .card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    margin-bottom: 0;
+}
+
+.plans-grid .plan-action {
+    display: block;
+    width: 100%;
+    margin-top: auto;
+    text-align: center;
+}
+
+.report-chart-row {
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    margin: 1rem 0 1.5rem;
+}
+
+.report-donut {
+    width: 150px;
+    height: 150px;
+    flex: 0 0 150px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    position: relative;
+    transition: transform .2s ease, filter .2s ease;
+}
+
+.report-chart-row.is-interactive .report-donut {
+    transform: scale(1.03);
+    filter: drop-shadow(0 8px 12px rgba(49, 54, 64, .18));
+}
+
+.report-donut::after {
+    content: '';
+    position: absolute;
+    inset: 27px;
+    border-radius: 50%;
+    background: var(--surface-color);
+}
+
+.report-donut span {
+    position: relative;
+    z-index: 1;
+    font-size: 1.6rem;
+    font-weight: 700;
+}
+
+.report-legend {
+    display: grid;
+    gap: .6rem;
+    width: min(100%, 340px);
+}
+
+.report-legend div {
+    display: grid;
+    grid-template-columns: 12px 1fr auto;
+    gap: .55rem;
+    align-items: center;
+    border-radius: 5px;
+    padding: .35rem .45rem;
+    transition: background-color .2s ease, transform .2s ease;
+    cursor: pointer;
+}
+
+.report-legend div:hover,
+.report-legend div:focus,
+.report-legend div.is-active {
+    background: var(--light-bg);
+    outline: none;
+    transform: translateX(3px);
+}
+
+.report-legend i {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+}
+
+.questions-list {
+    display: grid;
+    gap: .75rem;
+}
+
+.question-item {
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-soft);
+    overflow: hidden;
+}
+
+.question-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem 1.1rem;
+    cursor: pointer;
+    list-style: none;
+}
+
+.question-summary::-webkit-details-marker {
+    display: none;
+}
+
+.question-summary::after {
+    content: '+';
+    color: var(--secondary-color);
+    font-size: 1.4rem;
+    font-weight: 700;
+}
+
+.question-item[open] .question-summary::after {
+    content: '-';
+}
+
+.question-summary__main,
+.question-summary__meta {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    min-width: 0;
+}
+
+.question-summary__main {
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.question-summary__main span,
+.question-summary__meta time {
+    color: var(--muted-text);
+    font-size: .9rem;
+}
+
+.question-summary__meta {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.question-status {
+    border-radius: 999px;
+    color: #fff;
+    padding: .25rem .65rem;
+    font-size: .78rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.question-status--pendiente { background: #C88719; }
+.question-status--resuelto { background: #2E865B; }
+.question-status--cancelado { background: #B42318; }
+
+.question-detail {
+    border-top: 1px solid var(--border-color);
+    padding: 1rem 1.1rem 1.1rem;
+}
+
+.question-message,
+.question-observation {
+    margin: 0 0 1rem;
+    padding: .8rem;
+    border-left: 4px solid var(--secondary-color);
+    background: color-mix(in srgb, var(--light-bg) 45%, transparent);
+}
+
+.question-observation {
+    border-left-color: #2E865B;
+}
+
+.question-form {
+    display: grid;
+    grid-template-columns: minmax(150px, 180px) minmax(220px, 1fr) auto;
+    gap: .75rem;
+    align-items: end;
+}
+
+.question-form label {
+    display: grid;
+    gap: .3rem;
+}
+
+.question-form select,
+.question-form textarea {
+    width: 100%;
 }
 
 /* Tablas */
@@ -797,9 +1003,9 @@ tbody tr:hover {
 }
 
 .alert-success {
-    background-color: #BFBAB8;
-    color: #313640;
-    border: 1px solid #8697A6;
+    background-color: #E8F5E9;
+    color: #1B5E20;
+    border: 1px solid #43A047;
 }
 
 .alert-danger {
@@ -895,6 +1101,30 @@ footer {
     .grid {
         grid-template-columns: 1fr;
         gap: 1rem;
+    }
+
+    .plans-grid {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+    }
+
+    .report-chart-row {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .question-summary,
+    .question-summary__meta {
+        align-items: flex-start;
+    }
+
+    .question-summary {
+        flex-wrap: wrap;
+    }
+
+    .question-form {
+        grid-template-columns: 1fr;
     }
 
     .card {

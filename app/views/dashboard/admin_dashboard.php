@@ -10,6 +10,7 @@
         <a class="sidebar-item <?php echo ($adminSection === 'empresas') ? 'active' : ''; ?>" data-admin-section="empresas" href="<?php echo BASE_URL; ?>?page=dashboard&section=empresas"><span>Gestión de Empresas</span></a>
         <a class="sidebar-item <?php echo ($adminSection === 'reportes') ? 'active' : ''; ?>" data-admin-section="reportes" href="<?php echo BASE_URL; ?>?page=dashboard&section=reportes"><span>Reportes</span></a>
         <a class="sidebar-item <?php echo ($adminSection === 'solicitudes') ? 'active' : ''; ?>" data-admin-section="solicitudes" href="<?php echo BASE_URL; ?>?page=dashboard&section=solicitudes"><span>Solicitudes</span></a>
+        <a class="sidebar-item <?php echo ($adminSection === 'preguntas') ? 'active' : ''; ?>" data-admin-section="preguntas" href="<?php echo BASE_URL; ?>?page=dashboard&section=preguntas"><span>Preguntas/Respuestas</span></a>
         <a class="sidebar-item <?php echo ($adminSection === 'departamentos') ? 'active' : ''; ?>" data-admin-section="departamentos" href="<?php echo BASE_URL; ?>?page=dashboard&section=departamentos"><span>Dependencias</span></a>
         <a class="sidebar-item <?php echo ($adminSection === 'configuracion') ? 'active' : ''; ?>" data-admin-section="configuracion" href="<?php echo BASE_URL; ?>?page=dashboard&section=configuracion"><span>Configuración</span></a>
     </aside>
@@ -187,6 +188,28 @@
 
     bindDepartamentosEditor();
     bindDepartamentoFilters();
+
+    document.addEventListener('mouseover', function(event) {
+        const item = event.target.closest('.report-legend [data-report-index]');
+        if (!item) return;
+        const row = item.closest('.report-chart-row');
+        if (!row) return;
+        row.classList.add('is-interactive');
+        row.querySelectorAll('[data-report-index]').forEach(function(entry) {
+            entry.classList.toggle('is-active', entry === item);
+        });
+    });
+
+    document.addEventListener('focusin', function(event) {
+        const item = event.target.closest('.report-legend [data-report-index]');
+        if (!item) return;
+        const row = item.closest('.report-chart-row');
+        if (!row) return;
+        row.classList.add('is-interactive');
+        row.querySelectorAll('[data-report-index]').forEach(function(entry) {
+            entry.classList.toggle('is-active', entry === item);
+        });
+    });
 })();
 </script>
 

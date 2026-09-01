@@ -362,9 +362,9 @@
     </div>
 </div>
 
-<?php require_once dirname(__DIR__) . '/layouts/footer.php'; ?>
-
 <?php endif; ?>
+
+<?php require_once dirname(__DIR__) . '/layouts/footer.php'; ?>
 
 <script>
 (function(){

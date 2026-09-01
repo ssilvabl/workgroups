@@ -221,6 +221,11 @@
 
     <div class="card" style="margin-top:1rem;">
         <h3>Distribucion por departamento</h3>
+        <?php $departmentTotal = array_sum(array_map(function ($item) { return max(0, (int) $item['total']); }, $departamentos_stats ?? [])); $departmentDenominator = max(1, $departmentTotal); $departmentOffset = 0.0; $departmentStops = []; foreach (($departamentos_stats ?? []) as $departmentIndex => $departmentItem) { $departmentValue = ((int) $departmentItem['total'] / $departmentDenominator) * 360; $departmentStops[] = 'var(--report-color-' . (($departmentIndex % 4) + 1) . ') ' . $departmentOffset . 'deg ' . ($departmentOffset + $departmentValue) . 'deg'; $departmentOffset += $departmentValue; } ?>
+        <div class="report-chart-row">
+            <div class="report-donut" style="background:conic-gradient(<?php echo implode(', ', $departmentStops ?: ['#D5D9DE 0deg 360deg']); ?>);"><span><?php echo array_sum(array_map(function ($item) { return (int) $item['total']; }, $departamentos_stats ?? [])); ?></span></div>
+            <div class="report-legend"><?php foreach (($departamentos_stats ?? []) as $index => $item): ?><div tabindex="0" data-report-index="<?php echo (int) $index; ?>" title="Resaltar <?php echo htmlspecialchars($item['departamento']); ?>"><i style="background:var(--report-color-<?php echo ($index % 4) + 1; ?>);"></i><?php echo htmlspecialchars($item['departamento']); ?><strong><?php echo (int) $item['total']; ?></strong></div><?php endforeach; ?></div>
+        </div>
         <table>
             <thead><tr><th>Departamento</th><th>Total</th></tr></thead>
             <tbody>

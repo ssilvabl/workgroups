@@ -104,7 +104,30 @@ class HomeController {
     }
     
     public function contacto() {
-        // Muestra el formulario o información de contacto.
+        $contactStatus = null;
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
+                $contactStatus = ['type' => 'error', 'message' => 'La solicitud no es válida. Recarga la página e inténtalo de nuevo.'];
+            } else {
+                $nombre = trim($_POST['nombre'] ?? '');
+                $correo = trim($_POST['correo'] ?? '');
+                $mensaje = trim($_POST['mensaje'] ?? '');
+                if ($nombre === '' || !filter_var($correo, FILTER_VALIDATE_EMAIL) || $mensaje === '') {
+                    $contactStatus = ['type' => 'error', 'message' => 'Completa todos los campos con información válida.'];
+                } else {
+                    try {
+                        $conn = get_db_connection();
+                        $stmt = $conn->prepare('INSERT INTO contactos (nombre, correo, mensaje) VALUES (?, ?, ?)');
+                        $stmt->bind_param('sss', $nombre, $correo, $mensaje);
+                        $stmt->execute();
+                        $stmt->close();
+                        $contactStatus = ['type' => 'success', 'message' => 'Tu mensaje fue enviado correctamente. Nuestro equipo lo revisará pronto.'];
+                    } catch (Throwable $e) {
+                        $contactStatus = ['type' => 'error', 'message' => 'No fue posible enviar el mensaje. Inténtalo nuevamente.'];
+                    }
+                }
+            }
+        }
         require_once __DIR__ . '/../views/home/contacto.php';
     }
 }

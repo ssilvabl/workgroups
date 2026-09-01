@@ -62,6 +62,11 @@
 
     <div class="card">
         <h3>Distribucion por rol</h3>
+        <?php $roleTotal = array_sum(array_map(function ($item) { return max(0, (int) $item['total']); }, $tipos ?? [])); $roleDenominator = max(1, $roleTotal); $roleOffset = 0.0; $roleStops = []; foreach (($tipos ?? []) as $roleIndex => $roleItem) { $roleValue = ((int) $roleItem['total'] / $roleDenominator) * 360; $roleStops[] = 'var(--report-color-' . (($roleIndex % 4) + 1) . ') ' . $roleOffset . 'deg ' . ($roleOffset + $roleValue) . 'deg'; $roleOffset += $roleValue; } ?>
+        <div class="report-chart-row">
+            <div class="report-donut" style="background:conic-gradient(<?php echo implode(', ', $roleStops ?: ['#D5D9DE 0deg 360deg']); ?>);"><span><?php echo array_sum(array_map(function ($item) { return (int) $item['total']; }, $tipos ?? [])); ?></span></div>
+            <div class="report-legend"><?php foreach (($tipos ?? []) as $index => $item): ?><div tabindex="0" data-report-index="<?php echo (int) $index; ?>" title="Resaltar <?php echo htmlspecialchars($item['rol']); ?>"><i style="background:var(--report-color-<?php echo ($index % 4) + 1; ?>);"></i><?php echo htmlspecialchars($item['rol']); ?><strong><?php echo (int) $item['total']; ?></strong></div><?php endforeach; ?></div>
+        </div>
         <table>
             <thead>
                 <tr><th>Rol</th><th>Total</th></tr>
@@ -74,6 +79,30 @@
                 <?php endif; ?>
             </tbody>
         </table>
+    </div>
+<?php elseif ($adminSection === 'preguntas'): ?>
+    <h2>Preguntas/Respuestas</h2>
+    <?php if (!empty($_SESSION['mensaje'])): ?><div class="alert alert-success"><?php echo htmlspecialchars($_SESSION['mensaje']); unset($_SESSION['mensaje']); ?></div><?php endif; ?>
+    <div class="questions-list">
+        <?php if (!empty($contactos)): foreach ($contactos as $contacto): ?>
+            <?php $contactStatus = $contacto['estado'] ?? 'Pendiente'; $contactStatusClass = strtolower($contactStatus); ?>
+            <details class="question-item">
+                <summary class="question-summary">
+                    <span class="question-summary__main"><strong><?php echo htmlspecialchars($contacto['nombre']); ?></strong><span><?php echo htmlspecialchars($contacto['correo']); ?></span></span>
+                    <span class="question-summary__meta"><time><?php echo htmlspecialchars($contacto['fecha_creacion']); ?></time><span class="question-status question-status--<?php echo htmlspecialchars($contactStatusClass); ?>"><?php echo htmlspecialchars($contactStatus); ?></span></span>
+                </summary>
+                <div class="question-detail">
+                    <p class="question-message"><?php echo nl2br(htmlspecialchars($contacto['mensaje'])); ?></p>
+                    <?php if (!empty($contacto['observaciones'])): ?><p class="question-observation"><strong>Última observación:</strong> <?php echo nl2br(htmlspecialchars($contacto['observaciones'])); ?></p><?php endif; ?>
+                <form method="POST" action="<?php echo BASE_URL; ?>?page=dashboard&section=preguntas" class="question-form">
+                    <?php echo csrf_field(); ?><input type="hidden" name="contacto_id" value="<?php echo (int) $contacto['id']; ?>">
+                    <label>Estado<select name="estado" required><option value="Pendiente" <?php echo $contactStatus === 'Pendiente' ? 'selected' : ''; ?>>Pendiente</option><option value="Resuelto" <?php echo $contactStatus === 'Resuelto' ? 'selected' : ''; ?>>Resuelto</option><option value="Cancelado" <?php echo $contactStatus === 'Cancelado' ? 'selected' : ''; ?>>Cancelado</option></select></label>
+                    <label>Observación<textarea name="observaciones" rows="2" required placeholder="Escribe una observación para guardar el cambio"><?php echo htmlspecialchars($contacto['observaciones'] ?? ''); ?></textarea></label>
+                    <button type="submit" class="btn btn-primary">Guardar</button>
+                </form>
+                </div>
+            </details>
+        <?php endforeach; else: ?><p>No hay preguntas recibidas.</p><?php endif; ?>
     </div>
 <?php elseif ($adminSection === 'solicitudes'): ?>
     <h2>Solicitudes</h2>

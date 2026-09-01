@@ -268,6 +268,28 @@
     bindEmpleadosEditor();
     bindDepartamentosEditor();
     bindDepartamentoFilters();
+
+    document.addEventListener('mouseover', function(event) {
+        const item = event.target.closest('.report-legend [data-report-index]');
+        if (!item) return;
+        const row = item.closest('.report-chart-row');
+        if (!row) return;
+        row.classList.add('is-interactive');
+        row.querySelectorAll('[data-report-index]').forEach(function(entry) {
+            entry.classList.toggle('is-active', entry === item);
+        });
+    });
+
+    document.addEventListener('focusin', function(event) {
+        const item = event.target.closest('.report-legend [data-report-index]');
+        if (!item) return;
+        const row = item.closest('.report-chart-row');
+        if (!row) return;
+        row.classList.add('is-interactive');
+        row.querySelectorAll('[data-report-index]').forEach(function(entry) {
+            entry.classList.toggle('is-active', entry === item);
+        });
+    });
 })();
 </script>
 
